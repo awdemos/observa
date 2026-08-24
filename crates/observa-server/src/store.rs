@@ -699,6 +699,7 @@ mod tests {
             processes: vec![],
             gpu: vec![],
             ai_servers: vec![],
+            gpu_topology: Default::default(),
         }
     }
 

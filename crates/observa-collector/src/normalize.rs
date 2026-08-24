@@ -259,6 +259,7 @@ pub fn normalize(system: &System) -> MetricSnapshot {
         processes,
         gpu,
         ai_servers,
+        gpu_topology: Default::default(),
     }
 }
 
@@ -342,6 +343,11 @@ fn detect_ai_servers(processes: &[ProcessMetrics]) -> Vec<AiServerMetrics> {
                 last_error: None,
                 cpu_percent: p.cpu_percent,
                 memory_bytes: p.memory_bytes,
+                ttft_ms: None,
+                tpot_ms: None,
+                gpu_memory_used_bytes: 0,
+                engine_metrics: Default::default(),
+                metrics_url: None,
             })
         })
         .collect()
@@ -477,6 +483,14 @@ fn build_gpu_from_vendor(vendor: u32, name: &str) -> Option<observa_shared::GpuM
             memory_used_bytes: 0,
             memory_total_bytes: 0,
             bandwidth_bytes_per_sec: 0.0,
+            temperature_c: None,
+            power_watts: None,
+            clock_mhz: None,
+            memory_clock_mhz: None,
+            memory_bandwidth_bytes_per_sec: None,
+            nvlink_connected: false,
+            utilization_compute_pct: 0.0,
+            utilization_memory_pct: 0.0,
         }),
         _ => None,
     }
@@ -519,6 +533,14 @@ fn parse_gpu_output(text: &str) -> Vec<observa_shared::GpuMetrics> {
                 memory_used_bytes,
                 memory_total_bytes,
                 bandwidth_bytes_per_sec,
+                temperature_c: None,
+                power_watts: None,
+                clock_mhz: None,
+                memory_clock_mhz: None,
+                memory_bandwidth_bytes_per_sec: None,
+                nvlink_connected: false,
+                utilization_compute_pct: 0.0,
+                utilization_memory_pct: 0.0,
             })
         })
         .collect()

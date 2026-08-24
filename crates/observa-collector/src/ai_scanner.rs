@@ -461,6 +461,11 @@ fn build_server(
         last_error: None,
         cpu_percent: 0.0,
         memory_bytes: 0,
+        ttft_ms: None,
+        tpot_ms: None,
+        gpu_memory_used_bytes: 0,
+        engine_metrics: Default::default(),
+        metrics_url: None,
     }
 }
 

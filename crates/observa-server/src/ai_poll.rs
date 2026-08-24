@@ -124,6 +124,11 @@ async fn probe_endpoint(client: &reqwest::Client, cfg: &AiServerConfig) -> AiSer
                 last_error: None,
                 cpu_percent: 0.0,
                 memory_bytes: 0,
+                ttft_ms: None,
+                tpot_ms: None,
+                gpu_memory_used_bytes: 0,
+                engine_metrics: Default::default(),
+                metrics_url: None,
             }
         }
         Ok(response) => AiServerMetrics {
@@ -139,6 +144,11 @@ async fn probe_endpoint(client: &reqwest::Client, cfg: &AiServerConfig) -> AiSer
             last_error: Some(format!("HTTP {}", response.status())),
             cpu_percent: 0.0,
             memory_bytes: 0,
+            ttft_ms: None,
+            tpot_ms: None,
+            gpu_memory_used_bytes: 0,
+            engine_metrics: Default::default(),
+            metrics_url: None,
         },
         Err(error) => AiServerMetrics {
             pid: None,
@@ -153,6 +163,11 @@ async fn probe_endpoint(client: &reqwest::Client, cfg: &AiServerConfig) -> AiSer
             last_error: Some(error.to_string()),
             cpu_percent: 0.0,
             memory_bytes: 0,
+            ttft_ms: None,
+            tpot_ms: None,
+            gpu_memory_used_bytes: 0,
+            engine_metrics: Default::default(),
+            metrics_url: None,
         },
     }
 }

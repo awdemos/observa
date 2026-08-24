@@ -75,6 +75,7 @@ async fn test_state_with_metric() -> Arc<AppState> {
         gpu: vec![],
         swap: None,
         ai_servers: vec![],
+        gpu_topology: Default::default(),
     };
     observa_db::metrics::store(db, &snapshot, true)
         .await
@@ -119,6 +120,7 @@ fn sample_metric() -> observa_shared::MetricSnapshot {
         gpu: vec![],
         swap: None,
         ai_servers: vec![],
+        gpu_topology: Default::default(),
     }
 }
 

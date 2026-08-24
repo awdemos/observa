@@ -94,6 +94,16 @@ pub enum AiServerStatus {
     Offline,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AiEngineMetrics {
+    pub queue_length: u64,
+    pub batch_size: u64,
+    pub kv_cache_usage_pct: f32,
+    pub requests_per_sec: f32,
+    pub precision: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AiServerEvent {
     pub endpoint: String,
@@ -120,6 +130,16 @@ pub struct AiServerMetrics {
     pub last_error: Option<String>,
     pub cpu_percent: f32,
     pub memory_bytes: u64,
+    #[serde(default)]
+    pub ttft_ms: Option<u64>,
+    #[serde(default)]
+    pub tpot_ms: Option<u64>,
+    #[serde(default)]
+    pub gpu_memory_used_bytes: u64,
+    #[serde(default)]
+    pub engine_metrics: AiEngineMetrics,
+    #[serde(default)]
+    pub metrics_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,6 +159,44 @@ pub struct GpuMetrics {
     pub memory_used_bytes: u64,
     pub memory_total_bytes: u64,
     pub bandwidth_bytes_per_sec: f32,
+    #[serde(default)]
+    pub temperature_c: Option<f32>,
+    #[serde(default)]
+    pub power_watts: Option<f32>,
+    #[serde(default)]
+    pub clock_mhz: Option<u64>,
+    #[serde(default)]
+    pub memory_clock_mhz: Option<u64>,
+    #[serde(default)]
+    pub memory_bandwidth_bytes_per_sec: Option<f32>,
+    #[serde(default)]
+    pub nvlink_connected: bool,
+    #[serde(default)]
+    pub utilization_compute_pct: f32,
+    #[serde(default)]
+    pub utilization_memory_pct: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GpuLinkKind {
+    Nvlink,
+    Pcie,
+    InfiniBand,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GpuTopologyLink {
+    pub from_gpu: String,
+    pub to_gpu: String,
+    pub kind: GpuLinkKind,
+    pub bandwidth_bytes_per_sec: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GpuTopology {
+    pub gpus: Vec<String>,
+    pub links: Vec<GpuTopologyLink>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -155,6 +213,8 @@ pub struct MetricSnapshot {
     pub gpu: Vec<GpuMetrics>,
     #[serde(default)]
     pub ai_servers: Vec<AiServerMetrics>,
+    #[serde(default)]
+    pub gpu_topology: GpuTopology,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -323,5 +383,21 @@ mod tests {
     #[test]
     fn ai_server_status_defaults_to_unknown() {
         assert_eq!(AiServerStatus::default(), AiServerStatus::Unknown);
+    }
+
+    #[test]
+    fn ai_engine_metrics_defaults_to_zero() {
+        let m = AiEngineMetrics::default();
+        assert_eq!(m.queue_length, 0);
+        assert_eq!(m.batch_size, 0);
+        assert_eq!(m.kv_cache_usage_pct, 0.0);
+        assert_eq!(m.requests_per_sec, 0.0);
+        assert_eq!(m.precision, None);
+    }
+
+    #[test]
+    fn ai_engine_metrics_deserializes_from_empty_object() {
+        let m: AiEngineMetrics = serde_json::from_str("{}").unwrap();
+        assert_eq!(m, AiEngineMetrics::default());
     }
 }
