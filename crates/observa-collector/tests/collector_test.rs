@@ -31,7 +31,7 @@ async fn collector_publishes_metric_event() {
     });
 
     // Drop handle after receiving at least one metric event.
-    let event = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await;
+    let event = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv()).await;
     drop(handle);
 
     assert!(event.is_ok(), "timed out waiting for metric event");

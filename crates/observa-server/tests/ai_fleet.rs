@@ -32,10 +32,14 @@ fn test_config(endpoint: String) -> Config {
             endpoint,
             name: Some("mock-ollama".to_string()),
             kind: Some("ollama".to_string()),
+            metrics_url: None,
+            latency_probe: false,
         }],
         ai_server_poll_interval_ms: 100,
         ai_server_probe_timeout_ms: 1_000,
         ai_server_subnet_scan: false,
+        gpu_detailed_sampling: false,
+        gpu_topology_scan: false,
         dashboard_token: None,
     }
 }
@@ -110,6 +114,8 @@ fn exo_test_config(endpoint: String) -> Config {
             endpoint,
             name: Some("mock-exo".to_string()),
             kind: Some("exo".to_string()),
+            metrics_url: None,
+            latency_probe: false,
         }],
         ..test_config(String::new())
     }

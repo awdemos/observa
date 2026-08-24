@@ -34,6 +34,11 @@ pub struct AiServerConfig {
     pub endpoint: String,
     pub name: Option<String>,
     pub kind: Option<String>,
+    /// Optional Prometheus-compatible `/metrics` URL for engine telemetry.
+    pub metrics_url: Option<String>,
+    /// Whether to run lightweight TTFT/TPOT probes against this endpoint.
+    #[serde(default)]
+    pub latency_probe: bool,
 }
 
 /// Internal struct matching the shape of the configuration file and env vars.
@@ -61,6 +66,8 @@ struct RawConfig {
     ai_server_poll_interval_ms: Option<u64>,
     ai_server_probe_timeout_ms: Option<u64>,
     ai_server_subnet_scan: Option<bool>,
+    gpu_detailed_sampling: Option<bool>,
+    gpu_topology_scan: Option<bool>,
     dashboard_token: Option<String>,
 }
 
@@ -90,6 +97,8 @@ impl Default for RawConfig {
             ai_server_poll_interval_ms: Some(default.ai_server_poll_interval_ms),
             ai_server_probe_timeout_ms: Some(default.ai_server_probe_timeout_ms),
             ai_server_subnet_scan: Some(default.ai_server_subnet_scan),
+            gpu_detailed_sampling: Some(default.gpu_detailed_sampling),
+            gpu_topology_scan: Some(default.gpu_topology_scan),
             dashboard_token: default.dashboard_token.clone(),
         }
     }
@@ -164,6 +173,12 @@ impl RawConfig {
             ai_server_subnet_scan: self
                 .ai_server_subnet_scan
                 .unwrap_or(Config::default().ai_server_subnet_scan),
+            gpu_detailed_sampling: self
+                .gpu_detailed_sampling
+                .unwrap_or_else(|| Config::default().gpu_detailed_sampling),
+            gpu_topology_scan: self
+                .gpu_topology_scan
+                .unwrap_or_else(|| Config::default().gpu_topology_scan),
             dashboard_token: self.dashboard_token,
         })
     }
@@ -192,6 +207,8 @@ pub struct Config {
     pub ai_server_poll_interval_ms: u64,
     pub ai_server_probe_timeout_ms: u64,
     pub ai_server_subnet_scan: bool,
+    pub gpu_detailed_sampling: bool,
+    pub gpu_topology_scan: bool,
     pub dashboard_token: Option<String>,
 }
 
@@ -219,6 +236,8 @@ impl Default for Config {
             ai_server_poll_interval_ms: 10_000,
             ai_server_probe_timeout_ms: 5_000,
             ai_server_subnet_scan: false,
+            gpu_detailed_sampling: false,
+            gpu_topology_scan: false,
             dashboard_token: None,
         }
     }
@@ -305,5 +324,7 @@ mod tests {
         assert!(config.ai_servers.is_empty());
         assert_eq!(config.ai_server_poll_interval_ms, 10_000);
         assert_eq!(config.ai_server_probe_timeout_ms, 5_000);
+        assert!(!config.gpu_detailed_sampling);
+        assert!(!config.gpu_topology_scan);
     }
 }
