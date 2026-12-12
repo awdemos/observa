@@ -226,7 +226,12 @@ pub fn normalize(system: &System) -> MetricSnapshot {
                 if cmd.is_empty() {
                     None
                 } else {
-                    Some(cmd.iter().map(|c| c.to_string_lossy()).collect::<Vec<_>>().join(" "))
+                    Some(
+                        cmd.iter()
+                            .map(|c| c.to_string_lossy())
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    )
                 }
             },
             cpu_percent: process.cpu_usage(),
@@ -279,8 +284,7 @@ fn detect_ai_servers(processes: &[ProcessMetrics]) -> Vec<AiServerMetrics> {
                 Some(AiServerKind::Vllm)
             } else if name_lower.contains("ollama") {
                 Some(AiServerKind::Ollama)
-            } else if name_lower.contains("tritonserver")
-                || name_lower.contains("triton inference")
+            } else if name_lower.contains("tritonserver") || name_lower.contains("triton inference")
             {
                 Some(AiServerKind::Triton)
             } else if name_lower.contains("openai-server")
@@ -301,25 +305,30 @@ fn detect_ai_servers(processes: &[ProcessMetrics]) -> Vec<AiServerMetrics> {
                 || combined.contains("text-generation-inference")
             {
                 Some(AiServerKind::TextGenerationInference)
-            } else if (name_lower.starts_with("python") || name_lower.starts_with("uvicorn") || name_lower.starts_with("fastapi"))
-                && contains_any(&combined, &[
-                    "vllm",
-                    "ollama",
-                    "triton",
-                    "openai",
-                    "sglang",
-                    "llama",
-                    "exllama",
-                    "tabby",
-                    "kobold",
-                    "tgi",
-                    "text-generation",
-                    "transformers",
-                    "flask",
-                    "fastapi",
-                    "gradio",
-                    "streamlit",
-                ])
+            } else if (name_lower.starts_with("python")
+                || name_lower.starts_with("uvicorn")
+                || name_lower.starts_with("fastapi"))
+                && contains_any(
+                    &combined,
+                    &[
+                        "vllm",
+                        "ollama",
+                        "triton",
+                        "openai",
+                        "sglang",
+                        "llama",
+                        "exllama",
+                        "tabby",
+                        "kobold",
+                        "tgi",
+                        "text-generation",
+                        "transformers",
+                        "flask",
+                        "fastapi",
+                        "gradio",
+                        "streamlit",
+                    ],
+                )
                 || combined.contains("model server")
                 || combined.contains("llm-server")
                 || combined.contains("inference server")
@@ -385,7 +394,11 @@ fn collect_gpu_sysfs() -> Vec<observa_shared::GpuMetrics> {
     let mut gpus = Vec::new();
 
     // DRM cards are the most portable signal. Each cardX links to its PCI device.
-    for entry in std::fs::read_dir("/sys/class/drm").ok().into_iter().flatten() {
+    for entry in std::fs::read_dir("/sys/class/drm")
+        .ok()
+        .into_iter()
+        .flatten()
+    {
         let entry = match entry {
             Ok(e) => e,
             _ => continue,
@@ -407,7 +420,11 @@ fn collect_gpu_sysfs() -> Vec<observa_shared::GpuMetrics> {
     }
 
     if gpus.is_empty() {
-        for entry in std::fs::read_dir("/sys/bus/pci/devices").ok().into_iter().flatten() {
+        for entry in std::fs::read_dir("/sys/bus/pci/devices")
+            .ok()
+            .into_iter()
+            .flatten()
+        {
             let entry = match entry {
                 Ok(e) => e,
                 _ => continue,
@@ -415,9 +432,8 @@ fn collect_gpu_sysfs() -> Vec<observa_shared::GpuMetrics> {
             let device = entry.path();
             let vendor = read_sys_hex(&device.join("vendor")).unwrap_or(0);
             let class = read_sys_hex(&device.join("class")).unwrap_or(0);
-            let is_display = class == 0x030000
-                || class == 0x030200
-                || (class & 0xff0000) == 0x030000;
+            let is_display =
+                class == 0x030000 || class == 0x030200 || (class & 0xff0000) == 0x030000;
             if !is_display {
                 continue;
             }
@@ -457,15 +473,27 @@ fn gpu_name_from_pci_device(device: &std::path::Path) -> String {
     let subdevice = read_sys_hex(&device.join("subsystem_device")).unwrap_or(0);
 
     if vendor == 0x10de {
-        return format!("NVIDIA GPU {:04x}:{:04x} (sub {:04x}:{:04x})", vendor, device_id, subvendor, subdevice);
+        return format!(
+            "NVIDIA GPU {:04x}:{:04x} (sub {:04x}:{:04x})",
+            vendor, device_id, subvendor, subdevice
+        );
     }
     if vendor == 0x1002 {
-        return format!("AMD GPU {:04x}:{:04x} (sub {:04x}:{:04x})", vendor, device_id, subvendor, subdevice);
+        return format!(
+            "AMD GPU {:04x}:{:04x} (sub {:04x}:{:04x})",
+            vendor, device_id, subvendor, subdevice
+        );
     }
     if vendor == 0x8086 {
-        return format!("Intel GPU {:04x}:{:04x} (sub {:04x}:{:04x})", vendor, device_id, subvendor, subdevice);
+        return format!(
+            "Intel GPU {:04x}:{:04x} (sub {:04x}:{:04x})",
+            vendor, device_id, subvendor, subdevice
+        );
     }
-    format!("GPU {:04x}:{:04x} (sub {:04x}:{:04x})", vendor, device_id, subvendor, subdevice)
+    format!(
+        "GPU {:04x}:{:04x} (sub {:04x}:{:04x})",
+        vendor, device_id, subvendor, subdevice
+    )
 }
 
 fn build_gpu_from_vendor(vendor: u32, name: &str) -> Option<observa_shared::GpuMetrics> {
@@ -495,13 +523,28 @@ fn parse_gpu_output(text: &str) -> Vec<observa_shared::GpuMetrics> {
             }
             let mut parts = parts.into_iter();
             let _name = parts.next()?;
-            let usage_percent = parts.next().and_then(|s| s.trim().parse::<f32>().ok()).unwrap_or(0.0);
-            let memory_used_mib = parts.next().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+            let usage_percent = parts
+                .next()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(0.0);
+            let memory_used_mib = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
             let memory_used_bytes = memory_used_mib * 1024 * 1024;
-            let memory_total_mib = parts.next().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0);
+            let memory_total_mib = parts
+                .next()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
             let memory_total_bytes = memory_total_mib * 1024 * 1024;
-            let pcie_gen = parts.next().and_then(|s| s.trim().parse::<f32>().ok()).unwrap_or(0.0);
-            let pcie_width = parts.next().and_then(|s| s.trim().parse::<f32>().ok()).unwrap_or(0.0);
+            let pcie_gen = parts
+                .next()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(0.0);
+            let pcie_width = parts
+                .next()
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(0.0);
             // nvidia-smi reports memory in MiB and PCIe gen/width; convert to bytes/s.
             let lane_speed_gbps = match pcie_gen as u8 {
                 1 => 0.25,
@@ -566,7 +609,8 @@ SwapFree:        2097152 kB
 
     #[test]
     fn parse_gpu_output_keeps_lines_with_missing_utilization_as_zero() {
-        let text = "NVIDIA A100, 7, 8192, 81920, 4, 16\nmalformed-without-comma\nNVIDIA T4, 0, 0, 0,,";
+        let text =
+            "NVIDIA A100, 7, 8192, 81920, 4, 16\nmalformed-without-comma\nNVIDIA T4, 0, 0, 0,,";
         let gpus = parse_gpu_output(text);
         assert_eq!(gpus.len(), 2);
         assert_eq!(gpus[0].name, "NVIDIA A100");

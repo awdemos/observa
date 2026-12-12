@@ -67,27 +67,13 @@ pub async fn store(db: &Db, log: &LogEvent) -> Result<Uuid> {
 fn rows_to_logs(rows: Vec<sqlx::sqlite::SqliteRow>) -> Result<Vec<LogEvent>> {
     let mut logs = Vec::with_capacity(rows.len());
     for row in rows {
-        let ts: chrono::DateTime<chrono::Utc> = row
-            .try_get("ts")
-            .map_err(db_err)?;
-        let source: String = row
-            .try_get("source")
-            .map_err(db_err)?;
-        let unit: Option<String> = row
-            .try_get("unit")
-            .map_err(db_err)?;
-        let severity: String = row
-            .try_get("severity")
-            .map_err(db_err)?;
-        let message: String = row
-            .try_get("message")
-            .map_err(db_err)?;
-        let raw: Option<String> = row
-            .try_get("raw")
-            .map_err(db_err)?;
-        let security: i32 = row
-            .try_get("security")
-            .map_err(db_err)?;
+        let ts: chrono::DateTime<chrono::Utc> = row.try_get("ts").map_err(db_err)?;
+        let source: String = row.try_get("source").map_err(db_err)?;
+        let unit: Option<String> = row.try_get("unit").map_err(db_err)?;
+        let severity: String = row.try_get("severity").map_err(db_err)?;
+        let message: String = row.try_get("message").map_err(db_err)?;
+        let raw: Option<String> = row.try_get("raw").map_err(db_err)?;
+        let security: i32 = row.try_get("security").map_err(db_err)?;
 
         let raw = raw
             .map(|text| serde_json::from_str(&text))
@@ -153,11 +139,7 @@ pub async fn search(
     builder.push(" ORDER BY ts DESC LIMIT ");
     builder.push_bind(limit);
 
-    let rows = builder
-        .build()
-        .fetch_all(db.pool())
-        .await
-        .map_err(db_err)?;
+    let rows = builder.build().fetch_all(db.pool()).await.map_err(db_err)?;
 
     rows_to_logs(rows)
 }

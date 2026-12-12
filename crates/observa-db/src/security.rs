@@ -179,11 +179,7 @@ pub async fn recent(db: &Db, limit: i64) -> Result<Vec<SecurityAlert>> {
 }
 
 /// Read security alerts filtered by severity.
-pub async fn filtered(
-    db: &Db,
-    severities: &[Severity],
-    limit: i64,
-) -> Result<Vec<SecurityAlert>> {
+pub async fn filtered(db: &Db, severities: &[Severity], limit: i64) -> Result<Vec<SecurityAlert>> {
     let mut builder: sqlx::QueryBuilder<sqlx::Sqlite> = sqlx::QueryBuilder::new(
         "SELECT id, ts, source, unit, severity, message, raw, previous_hash, hash
          FROM security_alerts WHERE 1=1",

@@ -59,13 +59,11 @@ pub async fn ensure_session(db: &Db, id: Uuid, owner_token: &str) -> Result<()> 
 }
 
 pub async fn verify_session_owner(db: &Db, session_id: Uuid, owner_token: &str) -> Result<bool> {
-    let row = sqlx::query(
-        "SELECT owner_token FROM chat_sessions WHERE id = ?",
-    )
-    .bind(session_id.to_string())
-    .fetch_optional(db.pool())
-    .await
-    .map_err(|e| ObservaError::Database(e.to_string()))?;
+    let row = sqlx::query("SELECT owner_token FROM chat_sessions WHERE id = ?")
+        .bind(session_id.to_string())
+        .fetch_optional(db.pool())
+        .await
+        .map_err(|e| ObservaError::Database(e.to_string()))?;
 
     match row {
         Some(row) => {
@@ -79,20 +77,20 @@ pub async fn verify_session_owner(db: &Db, session_id: Uuid, owner_token: &str) 
 }
 
 pub async fn session_by_owner_token(db: &Db, owner_token: &str) -> Result<Option<Uuid>> {
-    let row = sqlx::query(
-        "SELECT id FROM chat_sessions WHERE owner_token = ?",
-    )
-    .bind(owner_token)
-    .fetch_optional(db.pool())
-    .await
-    .map_err(|e| ObservaError::Database(e.to_string()))?;
+    let row = sqlx::query("SELECT id FROM chat_sessions WHERE owner_token = ?")
+        .bind(owner_token)
+        .fetch_optional(db.pool())
+        .await
+        .map_err(|e| ObservaError::Database(e.to_string()))?;
 
     match row {
         Some(row) => {
             let id_str: String = row
                 .try_get("id")
                 .map_err(|e| ObservaError::Database(e.to_string()))?;
-            Ok(Some(Uuid::parse_str(&id_str).map_err(|e| ObservaError::Database(e.to_string()))?))
+            Ok(Some(
+                Uuid::parse_str(&id_str).map_err(|e| ObservaError::Database(e.to_string()))?,
+            ))
         }
         None => Ok(None),
     }
@@ -207,14 +205,12 @@ pub async fn delete_session(db: &Db, session_id: Uuid, owner_token: &str) -> Res
         .await
         .map_err(|e| ObservaError::Database(e.to_string()))?;
 
-    let delete_session = sqlx::query(
-        "DELETE FROM chat_sessions WHERE id = ? AND owner_token = ?",
-    )
-    .bind(session_id.to_string())
-    .bind(owner_token)
-    .execute(&mut *tx)
-    .await
-    .map_err(|e| ObservaError::Database(e.to_string()))?;
+    let delete_session = sqlx::query("DELETE FROM chat_sessions WHERE id = ? AND owner_token = ?")
+        .bind(session_id.to_string())
+        .bind(owner_token)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| ObservaError::Database(e.to_string()))?;
 
     tx.commit()
         .await

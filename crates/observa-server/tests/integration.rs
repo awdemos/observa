@@ -271,7 +271,10 @@ async fn qa_2_metrics_sse_stream_receives_event() {
     .await
     .unwrap_or_default();
 
-    assert!(!found.is_empty(), "timed out waiting for a metric SSE event");
+    assert!(
+        !found.is_empty(),
+        "timed out waiting for a metric SSE event"
+    );
 
     app.shutdown().await;
 }

@@ -14,7 +14,9 @@ const AUTO_LLM_TIMEOUT_SECS: u64 = 60;
 /// to a locally-running OpenAI-compatible server that the collector discovered (Ollama,
 /// llama.cpp, vLLM, etc.). This avoids the hard-coded fallback responder in the common
 /// homelab case where an inference engine is already running.
-fn llm_client_from_discovered_server(server: &observa_shared::AiServerMetrics) -> Option<LlmClient> {
+fn llm_client_from_discovered_server(
+    server: &observa_shared::AiServerMetrics,
+) -> Option<LlmClient> {
     let base = server.endpoint.as_deref()?;
     let base = base.trim_end_matches('/');
     // Collector stores bare host:port; chat client needs the OpenAI /v1 prefix.
@@ -45,14 +47,35 @@ fn pick_chat_model(models: &[String]) -> Option<String> {
         let m = m.to_lowercase();
         // Known text-instruction / chat families.
         let chat_families = [
-            "qwen", "llama", "mistral", "mixtral", "gemma", "phi", "command",
-            "hermes", "neural", "solar", "openchat", "wizard", "vicuna", "tinyllama",
+            "qwen",
+            "llama",
+            "mistral",
+            "mixtral",
+            "gemma",
+            "phi",
+            "command",
+            "hermes",
+            "neural",
+            "solar",
+            "openchat",
+            "wizard",
+            "vicuna",
+            "tinyllama",
         ];
         let is_chat_family = chat_families.iter().any(|f| m.contains(f));
         // Reject vision and embedding models even if their name matches a family.
         let is_non_chat = [
-            "moondream", "bge-", "nomic-embed", "all-minilm", "clip", "llava",
-            "vision", "embed", "e5-", "gte-", "multilingual-e5",
+            "moondream",
+            "bge-",
+            "nomic-embed",
+            "all-minilm",
+            "clip",
+            "llava",
+            "vision",
+            "embed",
+            "e5-",
+            "gte-",
+            "multilingual-e5",
         ]
         .iter()
         .any(|n| m.contains(n));
@@ -124,11 +147,7 @@ pub async fn complete_with_fallback(
         let mut reply = match result {
             Ok(Ok(reply)) => reply,
             Ok(Err(error)) => return Err(error),
-            Err(_) => {
-                return Err(ObservaError::Llm(
-                    "llm completion timed out".to_string(),
-                ))
-            }
+            Err(_) => return Err(ObservaError::Llm("llm completion timed out".to_string())),
         };
         reply.content = strip_reasoning_chain(&reply.content);
         return Ok(reply);
@@ -137,7 +156,9 @@ pub async fn complete_with_fallback(
     if let Some(fallback) = &state.fallback {
         fallback.complete(&prompt).await
     } else {
-        Err(ObservaError::Config("llm client is not configured".to_string()))
+        Err(ObservaError::Config(
+            "llm client is not configured".to_string(),
+        ))
     }
 }
 

@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use observa_shared::{Event, HealthStatus, HeartbeatEvent, InsightSnapshot, LogEvent, SecurityAlert, Severity};
+use observa_shared::{
+    Event, HealthStatus, HeartbeatEvent, InsightSnapshot, LogEvent, SecurityAlert, Severity,
+};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::interval;
@@ -86,7 +88,8 @@ fn spawn_maintenance(state: SharedState, shutdown: watch::Receiver<bool>) -> Joi
 
                 let vacuum_interval = state.config.vacuum_interval_hours;
                 if vacuum_interval > 0
-                    && Utc::now().signed_duration_since(last_vacuum).num_hours() >= vacuum_interval as i64
+                    && Utc::now().signed_duration_since(last_vacuum).num_hours()
+                        >= vacuum_interval as i64
                 {
                     if let Err(error) = db.vacuum().await {
                         warn!(%error, "failed to vacuum database");
@@ -113,7 +116,10 @@ fn spawn_heartbeat(state: SharedState, shutdown: watch::Receiver<bool>) -> JoinH
             }
 
             let seq = state.background.next_heartbeat_seq();
-            let event = Event::Heartbeat(HeartbeatEvent { ts: Utc::now(), seq });
+            let event = Event::Heartbeat(HeartbeatEvent {
+                ts: Utc::now(),
+                seq,
+            });
             if let Err(error) = state.bus.publish(event) {
                 warn!(%error, "failed to publish heartbeat event");
             }
@@ -178,7 +184,10 @@ async fn check_llm_health(base_url: &str) -> HealthStatus {
 /// Fetch recent security alerts and the last alert timestamp the background
 /// loops have already processed.  Callers filter and track `newest_ts`
 /// according to their own semantics.
-async fn fresh_security_alerts(state: &SharedState, limit: usize) -> (Vec<SecurityAlert>, DateTime<Utc>) {
+async fn fresh_security_alerts(
+    state: &SharedState,
+    limit: usize,
+) -> (Vec<SecurityAlert>, DateTime<Utc>) {
     let alerts = state.store.security_alerts(limit).await.unwrap_or_default();
     let last_ts = state.background.last_alert_ts().await;
     (alerts, last_ts)
@@ -234,7 +243,12 @@ fn spawn_notifications(state: SharedState, shutdown: watch::Receiver<bool>) -> J
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         tokio::time::sleep(STAGGER_OFFSETS[5]).await;
 
-        let Some(webhook_url) = state.config.notifications_webhook_url.clone().filter(|s| !s.is_empty()) else {
+        let Some(webhook_url) = state
+            .config
+            .notifications_webhook_url
+            .clone()
+            .filter(|s| !s.is_empty())
+        else {
             return;
         };
         if !state.config.notifications_enabled {
@@ -306,7 +320,13 @@ fn spawn_notifications(state: SharedState, shutdown: watch::Receiver<bool>) -> J
 }
 
 fn notification_key(alert: &SecurityAlert) -> String {
-    format!("{}:{}:{}:{}", alert.ts.timestamp(), alert.source, alert.severity as u8, alert.message)
+    format!(
+        "{}:{}:{}:{}",
+        alert.ts.timestamp(),
+        alert.source,
+        alert.severity as u8,
+        alert.message
+    )
 }
 
 fn spawn_insight_digest(state: SharedState, shutdown: watch::Receiver<bool>) -> JoinHandle<()> {
@@ -324,21 +344,27 @@ fn spawn_insight_digest(state: SharedState, shutdown: watch::Receiver<bool>) -> 
             let metrics = state.store.recent_metrics(10).await.unwrap_or_default();
             let logs = state.store.recent_logs(20).await.unwrap_or_default();
 
-            let (cpu, memory_pct) = metrics.last().map(|m| {
-                let pct = if m.memory.total_bytes == 0 {
-                    0.0
-                } else {
-                    100.0 * m.memory.used_bytes as f64 / m.memory.total_bytes as f64
-                };
-                (m.cpu.usage_percent, pct)
-            }).unwrap_or((0.0, 0.0));
+            let (cpu, memory_pct) = metrics
+                .last()
+                .map(|m| {
+                    let pct = if m.memory.total_bytes == 0 {
+                        0.0
+                    } else {
+                        100.0 * m.memory.used_bytes as f64 / m.memory.total_bytes as f64
+                    };
+                    (m.cpu.usage_percent, pct)
+                })
+                .unwrap_or((0.0, 0.0));
 
             // Track how long CPU has stayed at or above 99%.
             let mut pressure_since = state.background.cpu_pressure_since().await;
             if cpu >= CPU_CRITICAL_THRESHOLD {
                 if pressure_since.is_none() {
                     pressure_since = Some(Utc::now());
-                    state.background.set_cpu_pressure_since(pressure_since).await;
+                    state
+                        .background
+                        .set_cpu_pressure_since(pressure_since)
+                        .await;
                 }
             } else {
                 if pressure_since.is_some() {
@@ -353,13 +379,15 @@ fn spawn_insight_digest(state: SharedState, shutdown: watch::Receiver<bool>) -> 
 
             let summary = match state.llm_mode {
                 crate::state::LlmMode::Fallback => insight::generate_local(&metrics, &logs),
-                crate::state::LlmMode::Remote => match insight::generate(&state, &metrics, &logs).await {
-                    Ok(text) => text,
-                    Err(error) => {
-                        warn!(%error, "insight digest generation failed");
-                        continue;
+                crate::state::LlmMode::Remote => {
+                    match insight::generate(&state, &metrics, &logs).await {
+                        Ok(text) => text,
+                        Err(error) => {
+                            warn!(%error, "insight digest generation failed");
+                            continue;
+                        }
                     }
-                },
+                }
             };
 
             // Derive health from actual data, not from the wording of the summary,
@@ -417,8 +445,6 @@ fn spawn_insight_digest(state: SharedState, shutdown: watch::Receiver<bool>) -> 
     })
 }
 
-
-
 pub fn health_from_data(
     logs: &[LogEvent],
     cpu: f32,
@@ -473,40 +499,85 @@ mod tests {
     #[test]
     fn healthy_when_quiet_and_low_usage() {
         let logs = vec![log(Severity::Info)];
-        assert_eq!(health_from_data(&logs, 10.0, 40.0, false), HealthStatus::Healthy);
-        assert_eq!(alert_severity_from_data(&logs, 10.0, 40.0, false), Severity::Info);
+        assert_eq!(
+            health_from_data(&logs, 10.0, 40.0, false),
+            HealthStatus::Healthy
+        );
+        assert_eq!(
+            alert_severity_from_data(&logs, 10.0, 40.0, false),
+            Severity::Info
+        );
     }
 
     #[test]
     fn degraded_on_critical_log_or_severe_pressure() {
         // Isolated error logs are no longer enough to degrade health or page the operator.
         let logs = vec![log(Severity::Error)];
-        assert_eq!(health_from_data(&logs, 10.0, 40.0, false), HealthStatus::Healthy);
-        assert_eq!(alert_severity_from_data(&logs, 10.0, 40.0, false), Severity::Info);
+        assert_eq!(
+            health_from_data(&logs, 10.0, 40.0, false),
+            HealthStatus::Healthy
+        );
+        assert_eq!(
+            alert_severity_from_data(&logs, 10.0, 40.0, false),
+            Severity::Info
+        );
 
         // Critical logs are still actionable.
         let logs = vec![log(Severity::Critical)];
-        assert_eq!(health_from_data(&logs, 10.0, 40.0, false), HealthStatus::Unhealthy);
-        assert_eq!(alert_severity_from_data(&logs, 10.0, 40.0, false), Severity::Critical);
+        assert_eq!(
+            health_from_data(&logs, 10.0, 40.0, false),
+            HealthStatus::Unhealthy
+        );
+        assert_eq!(
+            alert_severity_from_data(&logs, 10.0, 40.0, false),
+            Severity::Critical
+        );
 
         // Very high CPU without logs only degrades at the raised threshold.
         let logs = vec![log(Severity::Info)];
-        assert_eq!(health_from_data(&logs, 97.0, 50.0, false), HealthStatus::Healthy);
-        assert_eq!(alert_severity_from_data(&logs, 97.0, 50.0, false), Severity::Info);
-        assert_eq!(health_from_data(&logs, 98.0, 50.0, false), HealthStatus::Degraded);
-        assert_eq!(alert_severity_from_data(&logs, 98.0, 50.0, false), Severity::Error);
+        assert_eq!(
+            health_from_data(&logs, 97.0, 50.0, false),
+            HealthStatus::Healthy
+        );
+        assert_eq!(
+            alert_severity_from_data(&logs, 97.0, 50.0, false),
+            Severity::Info
+        );
+        assert_eq!(
+            health_from_data(&logs, 98.0, 50.0, false),
+            HealthStatus::Degraded
+        );
+        assert_eq!(
+            alert_severity_from_data(&logs, 98.0, 50.0, false),
+            Severity::Error
+        );
     }
 
     #[test]
     fn only_sustained_99_cpu_is_critical() {
         let logs = vec![log(Severity::Info)];
         // Below the 99% threshold should never be critical.
-        assert_eq!(alert_severity_from_data(&logs, 98.0, 50.0, false), Severity::Error);
+        assert_eq!(
+            alert_severity_from_data(&logs, 98.0, 50.0, false),
+            Severity::Error
+        );
         // At or above 99% but not sustained is still only Error.
-        assert_eq!(alert_severity_from_data(&logs, 99.5, 50.0, false), Severity::Error);
-        assert_eq!(health_from_data(&logs, 99.5, 50.0, false), HealthStatus::Degraded);
+        assert_eq!(
+            alert_severity_from_data(&logs, 99.5, 50.0, false),
+            Severity::Error
+        );
+        assert_eq!(
+            health_from_data(&logs, 99.5, 50.0, false),
+            HealthStatus::Degraded
+        );
         // Only the sustained flag promotes to Critical/Unhealthy.
-        assert_eq!(alert_severity_from_data(&logs, 99.5, 50.0, true), Severity::Critical);
-        assert_eq!(health_from_data(&logs, 99.5, 50.0, true), HealthStatus::Unhealthy);
+        assert_eq!(
+            alert_severity_from_data(&logs, 99.5, 50.0, true),
+            Severity::Critical
+        );
+        assert_eq!(
+            health_from_data(&logs, 99.5, 50.0, true),
+            HealthStatus::Unhealthy
+        );
     }
 }

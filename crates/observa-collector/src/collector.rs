@@ -46,7 +46,8 @@ pub fn spawn_collector(opts: CollectorOpts) -> JoinHandle<Result<()>> {
 
             system.refresh_all();
             let mut snapshot = normalize(&system);
-            let discovered = discover_ai_servers(&opts.ai_server_endpoints, opts.ai_server_subnet_scan).await;
+            let discovered =
+                discover_ai_servers(&opts.ai_server_endpoints, opts.ai_server_subnet_scan).await;
             if !discovered.is_empty() {
                 snapshot.ai_servers.extend(discovered);
             }

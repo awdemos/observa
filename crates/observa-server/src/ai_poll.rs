@@ -216,7 +216,14 @@ fn extract_node_ids(state: &serde_json::Value) -> Vec<String> {
         }
     }
 
-    for key in ["node_identities", "node_memory", "node_disk", "node_system", "node_network", "last_seen"] {
+    for key in [
+        "node_identities",
+        "node_memory",
+        "node_disk",
+        "node_system",
+        "node_network",
+        "last_seen",
+    ] {
         if let Some(map) = state.get(key).or_else(|| state.get(to_camel(key))) {
             collect_node_keys(map, &mut ids);
         }

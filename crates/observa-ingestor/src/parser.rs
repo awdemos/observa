@@ -15,8 +15,6 @@ struct JournalEntry {
     message: Option<String>,
 }
 
-
-
 /// Convert a journalctl `--output=json` line into a `LogEvent`.
 ///
 /// Returns `Ok(None)` when the line is empty, and `Err` when JSON parsing fails.

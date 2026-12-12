@@ -129,8 +129,7 @@ fn fapolicyd_running() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-static LANDLOCK_ENFORCED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static LANDLOCK_ENFORCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Attempt to enforce a Landlock TPE sandbox.
 ///
@@ -211,7 +210,8 @@ pub fn enforce_tpe(
         .restrict_self()
         .map_err(|e| observa_shared::ObservaError::Config(format!("landlock restrict: {e}")))?;
 
-    if status.ruleset == RulesetStatus::FullyEnforced || status.ruleset == RulesetStatus::PartiallyEnforced
+    if status.ruleset == RulesetStatus::FullyEnforced
+        || status.ruleset == RulesetStatus::PartiallyEnforced
     {
         LANDLOCK_ENFORCED.store(true, std::sync::atomic::Ordering::Relaxed);
         tracing::info!("Landlock TPE sandbox enforced");
