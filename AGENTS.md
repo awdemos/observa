@@ -106,3 +106,7 @@ bash run-docker.sh
 
 - `run-docker.sh` runs Podman, not Docker, and includes Podman-specific cgroup flags for this nested container environment.
 - The README still describes an older Chainguard/cargo-chef Dockerfile that no longer matches the actual Dockerfile.
+
+## CI policy
+
+Never use GitHub Actions in this project. Do not create or commit `.github/workflows/` files, ever. If automation is needed, run it locally.
