@@ -1,34 +1,25 @@
 # Observa
 
-A real-time system observability dashboard in Rust. It collects system metrics,
-ingests logs, persists time-series data in SQLite, caches recent events in Redis,
-and streams live updates to a dark, terminal-inspired web UI via Server-Sent
-Events. An OpenAI-compatible LLM endpoint powers context-aware chat and anomaly
-analysis.
+Observa is a real-time system observability dashboard written in Rust. It samples system metrics, ingests logs, keeps history in SQLite, caches recent events in Redis when available, and streams live updates to a web UI. An OpenAI-compatible language model endpoint can be attached for a chat assistant.
 
-> **Experimental — not production-ready.** Observa is an active work in
-> progress. APIs, storage schemas, configuration options, and UI behavior may
-> change without notice. It is intended for personal homelab monitoring,
-> development, and experimentation rather than critical production
-> infrastructure.
+> **Experimental, not production-ready.** Observa is an active work in progress. APIs, storage schemas, configuration options, and UI behavior may change without notice. It is meant for personal homelab monitoring, development, and experimentation rather than critical infrastructure.
 
 ![Observa dashboard](docs/screenshot.png)
 
-## Features
+## What it does
 
-- **Live metrics** — CPU, memory, disks, networks, and top processes sampled
-  from `sysinfo`.
-- **Log ingestor** — reads `journalctl` when available, or tails a fallback log
-  file.
-- **Persistent storage** — SQLite for metric history, logs, and chat sessions.
-- **Optional Redis cache** — speeds up recent metric/log lookups; the server
-  degrades gracefully if Redis is unavailable.
-- **SSE event bus** — `/events` streams `Metric`, `Log`, and `Chat` events to
-  the browser.
-- **LLM assistant** — `POST /api/chat/ask` and `GET /api/chat/stream` inject
-  recent metrics and logs into the prompt context.
-- **Progressive UI** — server-rendered Tera templates with HTMX; JavaScript
-  enhances live updates and the chart fallback when enabled.
+- **Live metrics**: CPU, memory, disks, networks, and top processes sampled from the host.
+- **Log ingestor**: reads `journalctl` when it is available, or tails a fallback log file.
+- **Persistent storage**: SQLite holds metric history, logs, and chat sessions.
+- **Optional Redis cache**: speeds up recent metric and log lookups. The server keeps working if Redis is unreachable.
+- **Server-Sent Events (SSE)**: `/events` pushes metric, log, and chat events to the browser, so the page updates without a refresh.
+- **Chat assistant**: `POST /api/chat/ask` and `GET /api/chat/stream` talk to any OpenAI-compatible server. Recent metrics and logs are included in the prompt context.
+- **Progressive UI**: server-rendered Tera templates (Tera is the Rust template engine used here) with HTMX, a small JavaScript library that swaps HTML fragments without a full page reload. Plain JavaScript adds live updates and a chart fallback.
+
+## Prerequisites
+
+- A Rust toolchain from [rustup.rs](https://rustup.rs).
+- Nothing else. SQLite, Redis, and an LLM API key are all optional; the app runs with defaults.
 
 ## Quick start
 
@@ -44,8 +35,7 @@ cargo run -p observa-cli
 
 ## Configuration
 
-`observa.toml` in the workspace root provides defaults. Every value can be
-overridden with environment variables (`OBSERVA_*`) or CLI flags.
+`observa.toml` in the workspace root provides defaults. Every value can be overridden with an environment variable (`OBSERVA_*`) or a CLI flag.
 
 ```toml
 bind_addr = "127.0.0.1:3000"
@@ -56,79 +46,55 @@ log_source = "journald"
 log_tail = true
 ```
 
-| Variable | Env / CLI | Description |
+| Key | Env / CLI | Description |
 |---|---|---|
+| `bind_addr` | `OBSERVA_BIND_ADDR` | Address and port the HTTP server listens on |
 | `database_url` | `--database-url` / `OBSERVA_DATABASE_URL` | Optional SQLite URL, e.g. `sqlite://observa.db` |
-| `redis_url`    | `--redis-url` / `OBSERVA_REDIS_URL`       | Optional Redis URL, e.g. `redis://127.0.0.1:6379` |
+| `redis_url` | `--redis-url` / `OBSERVA_REDIS_URL` | Optional Redis URL, e.g. `redis://127.0.0.1:6379` |
 | `llm_api_base` | `--llm-api-base` / `OBSERVA_LLM_API_BASE` | OpenAI-compatible root, e.g. `https://api.openai.com/v1` or `http://localhost:8080/v1` |
-| `llm_api_key`  | `--llm-api-key` / `OBSERVA_LLM_API_KEY`  | Bearer token for the LLM endpoint; leave unset to use the built-in fallback responder |
-| `log_source`   | `--log-source` / `OBSERVA_LOG_SOURCE`    | `journald` or `file` |
-| `log_file`     | `--log-file` / `OBSERVA_LOG_FILE`        | Required when `log_source = "file"` |
+| `llm_api_key` | `--llm-api-key` / `OBSERVA_LLM_API_KEY` | Bearer token for the LLM endpoint; leave unset to use the built-in fallback responder |
+| `llm_model` | `OBSERVA_LLM_MODEL` | Model name passed to the LLM server |
+| `sample_interval_ms` | `OBSERVA_SAMPLE_INTERVAL_MS` | Milliseconds between metric samples |
+| `log_source` | `--log-source` / `OBSERVA_LOG_SOURCE` | `journald` or `file` |
+| `log_file` | `--log-file` / `OBSERVA_LOG_FILE` | Required when `log_source = "file"` |
+| `log_tail` | `OBSERVA_LOG_TAIL` | Follow the log source instead of reading it once |
 
 ## Docker
 
-A multi-stage Dockerfile and Compose stack are included. The image is built from
-`cgr.dev/chainguard/rust:latest-dev` and runs on `cgr.dev/chainguard/wolfi-base`.
-`cargo-chef` is used in the builder stage so dependency layers are cached.
+A `Dockerfile` and `docker-compose.yml` are included, along with `run-docker.sh` at the repository root as a helper for building and starting the stack.
+
+The default Compose stack is written for a Linux host with an NVIDIA GPU and a local model file, so `docker compose up --build` will not work as-is on a laptop without both. Read the compose file and adjust the model path and GPU reservations before the first run, or use the portable stack below.
 
 ```bash
-# Build and start Observa + a local llama-server sidecar
+# Build and start Observa (plus the inference sidecar defined in the compose file)
 docker compose up --build
 
 # Open http://localhost:3000
 ```
 
-The Compose file bakes `templates/` and `assets/` into the image for a
-consistent runtime, persists SQLite data in a named volume, and expects a GGUF
-model at `./models/lowbit-2026/Qwen3-4B-Instruct-2507-Q2_K.gguf` by default.
-Place your GGUF files in a `models/` directory next to `docker-compose.yml`, or
-change the `llama-server.command` path and `deploy.resources.limits.memory` to
-match your model.
+## macOS
 
-### macOS / Docker Desktop
+Two paths, depending on what you want to see:
 
-The default Compose stack uses Linux-only host features (`network_mode: host`,
-`/proc` bind-mount, `pid: host`, and NVIDIA CDI reservations) to report host
-memory, processes, and disks. On macOS, use the dedicated portable stack:
+- **Containers**: use the portable Compose file. It runs in an isolated container, so it reports the container's own memory, process, and disk limits rather than the Mac's.
+- **Real host metrics**: build natively. The binary reads macOS system information directly, so CPU, memory, disks, processes, and network interfaces reflect the actual Mac.
 
 ```bash
-# Start Observa without host-network / host-proc privileges
+# Portable container stack
 docker compose -f docker-compose.macos.yml up --build
-
-# Open http://localhost:3000
 ```
-
-The macOS variant runs in a more isolated container, so it reports the
-container's own memory/process limits rather than the Mac host. Point it at
-inference servers on the Mac by setting `OBSERVA_LLM_API_BASE` to
-`http://host.docker.internal:<port>/v1`.
-
-### Full host observability on macOS
-
-The Docker Desktop limitation exists because Docker Desktop runs containers
-inside a Linux VM that does not expose the Mac's `/proc`, PID namespace, or
-network namespace. To see the actual Mac host metrics, run Observa natively:
 
 ```bash
-# Requires Rust toolchain (https://rustup.rs)
+# Native build
 cargo build --release -p observa-cli
-
-# Run with defaults
-./target/release/observa
-
-# Or with a local LLM server on the Mac
-export OBSERVA_LLM_API_BASE=http://localhost:11434/v1
-export OBSERVA_LLM_API_KEY=unused
-export OBSERVA_LLM_MODEL=llama
-./target/release/observa
+cargo run --release -p observa-cli
 ```
 
-The Rust binary uses `sysinfo` directly on macOS, so CPU, memory, disks,
-processes, and network interfaces reflect the real Mac host.
+The default stack uses Linux-only host features (`network_mode: host`, a `/proc` bind mount, `pid: host`, and GPU device reservations) because Docker Desktop runs containers inside a Linux VM that does not expose the Mac's `/proc` or PID namespace. That is why the native build is the only way to see host metrics on a Mac.
+
+To point the container at an inference server running on the Mac, set `OBSERVA_LLM_API_BASE` to `http://host.docker.internal:<port>/v1`.
 
 ## Optional Redis
-
-Start a local Redis and export its URL:
 
 ```bash
 docker run -d --name redis -p 6379:6379 redis:7-alpine
@@ -137,14 +103,15 @@ export OBSERVA_REDIS_URL=redis://127.0.0.1:6379
 
 ## LLM setup
 
-To enable the chat assistant, point the app at any OpenAI-compatible server.
-For a local model served by `llama.cpp`:
+Point the app at any OpenAI-compatible server. For a local model served by `llama.cpp`:
 
 ```bash
 export OBSERVA_LLM_API_BASE=http://localhost:8080/v1
 export OBSERVA_LLM_API_KEY=unused
 export OBSERVA_LLM_MODEL=llama-3-8b
 ```
+
+Without an API key, a built-in fallback responder answers instead.
 
 ## Tests
 
@@ -155,13 +122,13 @@ cargo test --workspace
 # Clippy with warnings as errors
 cargo clippy --workspace --all-targets -- -D warnings
 
-# Integration test only (spins up server, collector, ingestor, and mock LLM)
+# Integration test only (spins up server, collector, ingestor, and a mock LLM)
 cargo test -p observa-server --test integration
 ```
 
 ## Architecture
 
-The workspace is split into small, acyclic crates:
+The workspace is split into small crates, each with its own tests:
 
 | Crate | Responsibility |
 |---|---|
@@ -171,7 +138,13 @@ The workspace is split into small, acyclic crates:
 | `observa-cache` | Redis wrapper with in-memory fallback |
 | `observa-bus` | SSE broadcast bus |
 | `observa-collector` | System metrics sampler |
-| `observa-ingestor` | Log/journal ingestion |
+| `observa-ingestor` | Log and journal ingestion |
 | `observa-llm` | OpenAI-compatible chat client |
 | `observa-server` | HTTP dashboard and API |
 | `observa-cli` | Composes all subsystems into a single binary |
+
+## More
+
+- [DESIGN.md](DESIGN.md): design notes.
+- [AGENTS.md](AGENTS.md): contributor and agent guidance.
+- [LICENSE](LICENSE): terms of use.
