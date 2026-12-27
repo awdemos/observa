@@ -1,5 +1,12 @@
 # Observa
 
+<!-- product-intro-video -->
+<a href="https://github.com/awdemos/observa/releases/download/intro-video/awdemos-observa-intro.mp4"><img src="https://github.com/awdemos/observa/releases/download/intro-video/awdemos-observa-preview.gif" alt="Observa intro video preview (click for full video with sound)" width="100%"></a>
+
+<p align="center"><a href="https://github.com/awdemos/observa/releases/download/intro-video/awdemos-observa-intro.mp4">Watch or download the intro video with sound (MP4)</a> | <a href="https://github.com/awdemos/observa/releases/download/intro-video/awdemos-observa-poster.jpg">Poster image</a></p>
+<!-- /product-intro-video -->
+
+
 Observa is a real-time system observability dashboard written in Rust. It samples system metrics, ingests logs, keeps history in SQLite, caches recent events in Redis when available, and streams live updates to a web UI. An OpenAI-compatible language model endpoint can be attached for a chat assistant.
 
 > **Experimental, not production-ready.** Observa is an active work in progress. APIs, storage schemas, configuration options, and UI behavior may change without notice. It is meant for personal homelab monitoring, development, and experimentation rather than critical infrastructure.
