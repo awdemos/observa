@@ -19,27 +19,24 @@ fn encode_payload(payload: &str, compression_enabled: bool) -> Result<Vec<u8>> {
     if !compression_enabled {
         return Ok(payload.as_bytes().to_vec());
     }
-    zstd::encode_all(payload.as_bytes(), 3)
-        .map_err(|e| db_err_ctx("failed to compress metric", e))
+    zstd::encode_all(payload.as_bytes(), 3).map_err(|e| db_err_ctx("failed to compress metric", e))
 }
 
 fn decode_payload(bytes: &[u8]) -> Result<String> {
     let is_compressed = bytes.starts_with(ZSTD_MAGIC);
     let decoded = if is_compressed {
-        zstd::decode_all(bytes)
-            .map_err(|e| db_err_ctx("failed to decompress metric", e))?
+        zstd::decode_all(bytes).map_err(|e| db_err_ctx("failed to decompress metric", e))?
     } else {
         bytes.to_vec()
     };
-    String::from_utf8(decoded)
-        .map_err(|e| db_err_ctx("failed to decode metric payload", e))
+    String::from_utf8(decoded).map_err(|e| db_err_ctx("failed to decode metric payload", e))
 }
 
 pub async fn store(db: &Db, snapshot: &MetricSnapshot, compression_enabled: bool) -> Result<Uuid> {
     let id = Uuid::new_v4();
     let ts = snapshot.ts.to_rfc3339();
-    let payload = serde_json::to_string(snapshot)
-        .map_err(|e| db_err_ctx("failed to serialize metric", e))?;
+    let payload =
+        serde_json::to_string(snapshot).map_err(|e| db_err_ctx("failed to serialize metric", e))?;
     let payload = encode_payload(&payload, compression_enabled)?;
 
     sqlx::query("INSERT INTO metrics (id, ts, payload) VALUES (?, ?, ?)")
@@ -62,9 +59,7 @@ pub async fn recent(db: &Db, limit: i64) -> Result<Vec<MetricSnapshot>> {
 
     let mut snapshots = Vec::with_capacity(rows.len());
     for row in rows {
-        let payload: Vec<u8> = row
-            .try_get("payload")
-            .map_err(db_err)?;
+        let payload: Vec<u8> = row.try_get("payload").map_err(db_err)?;
         let payload = decode_payload(&payload)?;
         let snapshot: MetricSnapshot = serde_json::from_str(&payload)
             .map_err(|e| db_err_ctx("failed to deserialize metric", e))?;
@@ -84,9 +79,7 @@ pub async fn recent_within(db: &Db, minutes: u64) -> Result<Vec<MetricSnapshot>>
 
     let mut snapshots = Vec::with_capacity(rows.len());
     for row in rows {
-        let payload: Vec<u8> = row
-            .try_get("payload")
-            .map_err(db_err)?;
+        let payload: Vec<u8> = row.try_get("payload").map_err(db_err)?;
         let payload = decode_payload(&payload)?;
         let snapshot: MetricSnapshot = serde_json::from_str(&payload)
             .map_err(|e| db_err_ctx("failed to deserialize metric", e))?;

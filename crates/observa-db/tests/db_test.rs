@@ -143,16 +143,12 @@ async fn chat_roundtrip() {
     assert_eq!(stored[0].role, Role::User);
     assert_eq!(stored[1].content, "hi");
 
-    assert!(
-        chat::verify_session_owner(&db, session_id, &owner_token)
-            .await
-            .expect("verify owner failed")
-    );
-    assert!(
-        !chat::verify_session_owner(&db, session_id, "wrong-token")
-            .await
-            .expect("verify owner failed")
-    );
+    assert!(chat::verify_session_owner(&db, session_id, &owner_token)
+        .await
+        .expect("verify owner failed"));
+    assert!(!chat::verify_session_owner(&db, session_id, "wrong-token")
+        .await
+        .expect("verify owner failed"));
 }
 
 #[tokio::test]
@@ -223,7 +219,9 @@ async fn compressed_metric_roundtrips() {
         .await
         .expect("store compressed metric failed");
 
-    let recent = metrics::recent(&db, 10).await.expect("recent metrics failed");
+    let recent = metrics::recent(&db, 10)
+        .await
+        .expect("recent metrics failed");
     assert_eq!(recent.len(), 1);
     assert!((recent[0].cpu.usage_percent - snapshot.cpu.usage_percent).abs() < f32::EPSILON);
 }
@@ -237,7 +235,9 @@ async fn uncompressed_metric_roundtrips() {
         .await
         .expect("store uncompressed metric failed");
 
-    let recent = metrics::recent(&db, 10).await.expect("recent metrics failed");
+    let recent = metrics::recent(&db, 10)
+        .await
+        .expect("recent metrics failed");
     assert_eq!(recent.len(), 1);
     assert_eq!(recent[0].memory.total_bytes, snapshot.memory.total_bytes);
 }
@@ -250,7 +250,9 @@ async fn prune_metrics_older_than_retention_days() {
     let mut recent = sample_snapshot();
     recent.ts = chrono::Utc::now() - chrono::Duration::days(1);
 
-    metrics::store(&db, &old, true).await.expect("store old metric");
+    metrics::store(&db, &old, true)
+        .await
+        .expect("store old metric");
     metrics::store(&db, &recent, true)
         .await
         .expect("store recent metric");
@@ -259,7 +261,12 @@ async fn prune_metrics_older_than_retention_days() {
 
     let pruned = db.prune_metrics(7).await.expect("prune metrics");
     assert_eq!(pruned, 1);
-    assert_eq!(metrics::row_count(&db).await.expect("row count after prune"), 1);
+    assert_eq!(
+        metrics::row_count(&db)
+            .await
+            .expect("row count after prune"),
+        1
+    );
 
     let remaining = metrics::recent(&db, 10).await.expect("recent after prune");
     assert_eq!(remaining.len(), 1);
@@ -295,9 +302,16 @@ async fn prune_logs_older_than_retention_days() {
 
     let pruned = db.prune_logs(7).await.expect("prune logs");
     assert_eq!(pruned, 1);
-    assert_eq!(logs::row_count(&db).await.expect("log row count after prune"), 1);
+    assert_eq!(
+        logs::row_count(&db)
+            .await
+            .expect("log row count after prune"),
+        1
+    );
 
-    let remaining = logs::recent(&db, 10).await.expect("recent logs after prune");
+    let remaining = logs::recent(&db, 10)
+        .await
+        .expect("recent logs after prune");
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].message, "recent info");
 }
@@ -316,5 +330,8 @@ async fn vacuum_reclaims_space_after_prune() {
 
     db.vacuum().await.expect("vacuum database");
 
-    assert_eq!(metrics::row_count(&db).await.expect("count after vacuum"), 0);
+    assert_eq!(
+        metrics::row_count(&db).await.expect("count after vacuum"),
+        0
+    );
 }

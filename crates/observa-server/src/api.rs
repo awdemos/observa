@@ -1,6 +1,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::auth::OWNER_TOKEN_HEADER;
+use crate::llm_sanitize::{clamp_prompt, format_log_for_explanation, validate_message_length};
+use crate::rate_limit::{rate_limit_check, ClientIp, RateLimitConfig, API_READ_RATE_LIMIT};
+use crate::{chat, llm, state::AppState, tpe};
 use axum::{
     extract::State,
     http::StatusCode,
@@ -9,10 +13,6 @@ use axum::{
     Json, Router,
 };
 use observa_shared::{ChatMessage, HealthStatus, InsightSnapshot, LogEvent, Role};
-use crate::{chat, llm, state::AppState, tpe};
-use crate::auth::OWNER_TOKEN_HEADER;
-use crate::llm_sanitize::{clamp_prompt, format_log_for_explanation, validate_message_length};
-use crate::rate_limit::{rate_limit_check, ClientIp, RateLimitConfig, API_READ_RATE_LIMIT};
 
 fn store_error_response(err: observa_shared::ObservaError) -> Response {
     tracing::warn!(error = %err, "store read failed");
@@ -37,7 +37,7 @@ pub fn api_routes(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/alerts/acknowledged", get(list_acknowledged_alerts))
         .route("/alerts/verify-chain", get(verify_alert_chain))
         .route("/alerts/export", get(export_alerts))
-    .route("/chat/session", post(chat::create_session))
+        .route("/chat/session", post(chat::create_session))
         .route("/chat/sessions", get(chat::list_sessions))
         .route("/chat/session/{id}", delete(chat::delete_session))
         .route("/chat/ask", post(chat::ask))
@@ -75,10 +75,7 @@ struct StatusResponse {
     compression_enabled: bool,
 }
 
-async fn status(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
+async fn status(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
     if let Err(resp) = rate_limit_check(&state, "api_status", addr, API_READ_RATE_LIMIT).await {
         return resp.into_response();
     }
@@ -104,10 +101,7 @@ struct InsightsResponse {
     insight: Option<InsightSnapshot>,
 }
 
-async fn insights(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
+async fn insights(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
     if let Err(resp) = rate_limit_check(&state, "api_insights", addr, API_READ_RATE_LIMIT).await {
         return resp.into_response();
     }
@@ -117,12 +111,10 @@ async fn insights(
     .into_response()
 }
 
-async fn metrics_history(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_metrics_history", addr, API_READ_RATE_LIMIT).await {
+async fn metrics_history(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
+    if let Err(resp) =
+        rate_limit_check(&state, "api_metrics_history", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     match state.store.recent_metrics(100).await {
@@ -131,12 +123,10 @@ async fn metrics_history(
     }
 }
 
-async fn metrics_latest(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_metrics_latest", addr, API_READ_RATE_LIMIT).await {
+async fn metrics_latest(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
+    if let Err(resp) =
+        rate_limit_check(&state, "api_metrics_latest", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     match state.store.latest_metric().await {
@@ -145,12 +135,9 @@ async fn metrics_latest(
     }
 }
 
-async fn logs_history(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_logs_history", addr, API_READ_RATE_LIMIT).await {
+async fn logs_history(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
+    if let Err(resp) = rate_limit_check(&state, "api_logs_history", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     match state.store.recent_logs(100).await {
@@ -177,8 +164,14 @@ struct ExplainLogResponse {
     explanation: String,
 }
 
-const EXPLAIN_RATE_LIMIT: RateLimitConfig = RateLimitConfig { max: 10, window: Duration::from_secs(60) };
-const ACKNOWLEDGE_RATE_LIMIT: RateLimitConfig = RateLimitConfig { max: 30, window: Duration::from_secs(60) };
+const EXPLAIN_RATE_LIMIT: RateLimitConfig = RateLimitConfig {
+    max: 10,
+    window: Duration::from_secs(60),
+};
+const ACKNOWLEDGE_RATE_LIMIT: RateLimitConfig = RateLimitConfig {
+    max: 30,
+    window: Duration::from_secs(60),
+};
 
 async fn explain_log(
     State(state): State<Arc<AppState>>,
@@ -189,12 +182,19 @@ async fn explain_log(
         return resp.into_response();
     }
     if let Err(err) = validate_message_length(&req.log.message) {
-        return (StatusCode::PAYLOAD_TOO_LARGE, Json(serde_json::json!({"error": err.to_string()}))).into_response();
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(serde_json::json!({"error": err.to_string()})),
+        )
+            .into_response();
     }
 
     let message_key = req.log.message.clone();
     if let Some(cached) = state.background.explanation(&message_key).await {
-        return Json(ExplainLogResponse { explanation: cached }).into_response();
+        return Json(ExplainLogResponse {
+            explanation: cached,
+        })
+        .into_response();
     }
 
     let prompt = vec![
@@ -224,7 +224,9 @@ async fn explain_log(
                 observa_shared::ObservaError::Llm(_) => StatusCode::BAD_GATEWAY,
                 _ => StatusCode::INTERNAL_SERVER_ERROR,
             };
-            let body = Json(ExplainLogErrorResponse { error: err.to_string() });
+            let body = Json(ExplainLogErrorResponse {
+                error: err.to_string(),
+            });
             (status, body).into_response()
         }
     }
@@ -234,8 +236,6 @@ async fn explain_log(
 struct ExplainLogErrorResponse {
     error: String,
 }
-
-
 
 #[derive(Debug, serde::Deserialize)]
 struct AcknowledgeAlertRequest {
@@ -273,8 +273,9 @@ async fn list_acknowledged_alerts(
     State(state): State<Arc<AppState>>,
     ClientIp(addr): ClientIp,
 ) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_alerts_acknowledged", addr, API_READ_RATE_LIMIT).await {
+    if let Err(resp) =
+        rate_limit_check(&state, "api_alerts_acknowledged", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     Json(AcknowledgeAlertResponse {
@@ -294,19 +295,26 @@ async fn verify_alert_chain(
     State(state): State<Arc<AppState>>,
     ClientIp(addr): ClientIp,
 ) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_alerts_verify_chain", addr, API_READ_RATE_LIMIT).await {
+    if let Err(resp) =
+        rate_limit_check(&state, "api_alerts_verify_chain", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     let Some(db) = state.db.as_ref() else {
-        return Json(VerifyAlertChainResponse { ok: true, checked: 0, broken: Vec::new() }).into_response();
+        return Json(VerifyAlertChainResponse {
+            ok: true,
+            checked: 0,
+            broken: Vec::new(),
+        })
+        .into_response();
     };
     match observa_db::security::verify_chain(db).await {
         Ok(broken) => Json(VerifyAlertChainResponse {
             ok: broken.is_empty(),
             checked: broken.len(),
             broken,
-        }).into_response(),
+        })
+        .into_response(),
         Err(err) => store_error_response(err),
     }
 }
@@ -315,25 +323,29 @@ async fn tpe_status(ClientIp(_addr): ClientIp) -> Response {
     Json(tpe::detect_tpe()).into_response()
 }
 
-async fn export_alerts(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "api_alerts_export", addr, API_READ_RATE_LIMIT).await {
+async fn export_alerts(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
+    if let Err(resp) =
+        rate_limit_check(&state, "api_alerts_export", addr, API_READ_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     let alerts = match state.store.security_alerts(usize::MAX).await {
         Ok(alerts) => alerts,
         Err(err) => return store_error_response(err),
     };
-    let filename = format!("observa-alerts-{}.json", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
+    let filename = format!(
+        "observa-alerts-{}.json",
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
+    );
     let body = serde_json::to_string_pretty(&alerts).unwrap_or_else(|_| "[]".to_string());
     (
         StatusCode::OK,
         [
             ("Content-Type", "application/json"),
-            ("Content-Disposition", &format!("attachment; filename=\"{}\"", filename)),
+            (
+                "Content-Disposition",
+                &format!("attachment; filename=\"{}\"", filename),
+            ),
         ],
         body,
     )

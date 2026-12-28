@@ -11,9 +11,11 @@ use uuid::Uuid;
 
 use observa_bus::Bus;
 use observa_config::Config;
-use observa_server::{router, AppState};
 use observa_server::store::{InMemoryChatStore, InMemoryStore};
-use observa_shared::{Event, HealthStatus, HeartbeatEvent, LogEvent, Role, SecurityAlert, Severity};
+use observa_server::{router, AppState};
+use observa_shared::{
+    Event, HealthStatus, HeartbeatEvent, LogEvent, Role, SecurityAlert, Severity,
+};
 
 static DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 static CHAT_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -184,7 +186,9 @@ async fn mock_slow_llm_url() -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("mock slow llm should bind");
-    let addr = listener.local_addr().expect("mock slow llm should have address");
+    let addr = listener
+        .local_addr()
+        .expect("mock slow llm should have address");
     tokio::spawn(async move {
         let _ = axum::serve(listener, mock_slow_llm_app()).await;
     });
@@ -607,15 +611,25 @@ async fn metrics_page_renders_summary_cards() {
     let state = test_state_with_metric().await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/metrics").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
     assert!(body.contains("Metrics"), "page title missing");
-    assert!(body.contains("id=\"metrics-kpi-strip\""), "KPI strip missing");
-    assert!(body.contains("id=\"processes-table\""), "processes table missing");
+    assert!(
+        body.contains("id=\"metrics-kpi-strip\""),
+        "KPI strip missing"
+    );
+    assert!(
+        body.contains("id=\"processes-table\""),
+        "processes table missing"
+    );
 }
 
 #[tokio::test]
@@ -630,15 +644,39 @@ async fn dashboard_renders_mission_control_layout() {
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
     assert!(body.contains("id=\"kpi-strip\""), "KPI strip missing");
-    assert!(body.contains("class=\"dashboard-grid\""), "dashboard grid missing");
-    assert!(body.contains("id=\"dashboard-process-cards\""), "dashboard process cards missing");
-    assert!(body.contains("id=\"dashboard-network-cards\""), "dashboard network cards missing");
-    assert!(body.contains("id=\"dashboard-storage-cards\""), "dashboard storage cards missing");
-    assert!(body.contains("id=\"security-rows\""), "security rows missing");
+    assert!(
+        body.contains("class=\"dashboard-grid\""),
+        "dashboard grid missing"
+    );
+    assert!(
+        body.contains("id=\"dashboard-process-cards\""),
+        "dashboard process cards missing"
+    );
+    assert!(
+        body.contains("id=\"dashboard-network-cards\""),
+        "dashboard network cards missing"
+    );
+    assert!(
+        body.contains("id=\"dashboard-storage-cards\""),
+        "dashboard storage cards missing"
+    );
+    assert!(
+        body.contains("id=\"security-rows\""),
+        "security rows missing"
+    );
     assert!(body.contains("id=\"logs-panel\""), "logs panel missing");
-    assert!(body.contains("class=\"process-card\""), "process card missing");
-    assert!(body.contains("class=\"network-card\""), "network card missing");
-    assert!(body.contains("class=\"storage-card\""), "storage card missing");
+    assert!(
+        body.contains("class=\"process-card\""),
+        "process card missing"
+    );
+    assert!(
+        body.contains("class=\"network-card\""),
+        "network card missing"
+    );
+    assert!(
+        body.contains("class=\"storage-card\""),
+        "storage card missing"
+    );
 }
 
 #[tokio::test]
@@ -646,14 +684,21 @@ async fn dashboard_renders_summary_from_in_memory_store() {
     let state = test_state_with_in_memory_metric().await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/metrics").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
     assert!(body.contains("Metrics"), "page title missing");
-    assert!(body.contains("id=\"metrics-kpi-strip\""), "KPI strip missing");
+    assert!(
+        body.contains("id=\"metrics-kpi-strip\""),
+        "KPI strip missing"
+    );
     assert!(body.contains("CPU"), "cpu card missing");
     assert!(body.contains("Memory"), "memory card missing");
 }
@@ -663,7 +708,11 @@ async fn logs_page_renders_filter_form() {
     let state = test_state_with_db().await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/logs").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/logs")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -689,7 +738,10 @@ async fn logs_page_truncates_overlong_query() {
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(!body.contains(&"x".repeat(250)), "query should be truncated");
+    assert!(
+        !body.contains(&"x".repeat(250)),
+        "query should be truncated"
+    );
 }
 
 #[tokio::test]
@@ -707,8 +759,14 @@ async fn logs_page_ignores_unknown_severity_values() {
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(!body.contains("<script>"), "invalid severity should be stripped");
-    assert!(body.contains("info") || body.contains("critical"), "valid severities preserved");
+    assert!(
+        !body.contains("<script>"),
+        "invalid severity should be stripped"
+    );
+    assert!(
+        body.contains("info") || body.contains("critical"),
+        "valid severities preserved"
+    );
 }
 
 #[tokio::test]
@@ -716,14 +774,24 @@ async fn security_page_renders_alert_table() {
     let state = test_state_with_db().await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/security").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/security")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(body.contains("id=\"security-rows\""), "security rows missing");
-    assert!(body.contains("id=\"security-data\""), "security data JSON missing");
+    assert!(
+        body.contains("id=\"security-rows\""),
+        "security rows missing"
+    );
+    assert!(
+        body.contains("id=\"security-data\""),
+        "security data JSON missing"
+    );
 }
 
 #[tokio::test]
@@ -731,7 +799,11 @@ async fn network_page_renders_panel() {
     let state = test_state();
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/network").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/network")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -741,99 +813,162 @@ async fn network_page_renders_panel() {
         body.contains("class=\"network-grid\"") || body.contains("No network interfaces detected"),
         "network grid or empty state missing"
     );
-    assert!(body.contains("id=\"network-data\""), "network data JSON missing");
+    assert!(
+        body.contains("id=\"network-data\""),
+        "network data JSON missing"
+    );
 }
 
 #[tokio::test]
 async fn processes_page_renders_cards() {
-    let mut state = AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
+    let mut state =
+        AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
     let memory = InMemoryStore::new(10);
     memory.push_metric(sample_metric()).await;
-    memory.push_log(LogEvent {
-        ts: chrono::Utc::now(),
-        source: "kernel".into(),
-        unit: None,
-        severity: Severity::Warn,
-        message: "high CPU usage in worker".into(),
-        raw: None,
-        security: false,
-    }).await;
+    memory
+        .push_log(LogEvent {
+            ts: chrono::Utc::now(),
+            source: "kernel".into(),
+            unit: None,
+            severity: Severity::Warn,
+            message: "high CPU usage in worker".into(),
+            raw: None,
+            security: false,
+        })
+        .await;
     state.store = Arc::new(memory);
     state.chat_store = Arc::new(InMemoryChatStore::new(100));
     let app = router(Arc::new(state));
     let response = app
-        .oneshot(axum::http::Request::get("/processes").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/processes")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(body.contains("class=\"process-grid\""), "process grid missing");
+    assert!(
+        body.contains("class=\"process-grid\""),
+        "process grid missing"
+    );
     assert!(body.contains("init"), "process name missing");
-    assert!(body.contains("Recent Process Events"), "process events heading missing");
-    assert!(body.contains("high CPU usage in worker"), "process event row missing");
-    assert!(body.contains("class=\"process-sparkline\""), "process sparkline missing");
+    assert!(
+        body.contains("Recent Process Events"),
+        "process events heading missing"
+    );
+    assert!(
+        body.contains("high CPU usage in worker"),
+        "process event row missing"
+    );
+    assert!(
+        body.contains("class=\"process-sparkline\""),
+        "process sparkline missing"
+    );
 }
 
 #[tokio::test]
 async fn storage_page_renders_cards() {
-    let mut state = AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
+    let mut state =
+        AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
     let memory = InMemoryStore::new(10);
     memory.push_metric(sample_metric()).await;
-    memory.push_log(LogEvent {
-        ts: chrono::Utc::now(),
-        source: "smartd".into(),
-        unit: None,
-        severity: Severity::Info,
-        message: "disk temperature normal".into(),
-        raw: None,
-        security: false,
-    }).await;
+    memory
+        .push_log(LogEvent {
+            ts: chrono::Utc::now(),
+            source: "smartd".into(),
+            unit: None,
+            severity: Severity::Info,
+            message: "disk temperature normal".into(),
+            raw: None,
+            security: false,
+        })
+        .await;
     state.store = Arc::new(memory);
     state.chat_store = Arc::new(InMemoryChatStore::new(100));
     let app = router(Arc::new(state));
     let response = app
-        .oneshot(axum::http::Request::get("/storage").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(body.contains("class=\"storage-grid\""), "storage grid missing");
-    assert!(body.contains("storage-name") && body.contains("dev") && body.contains("sda1"), "disk name missing");
-    assert!(body.contains("Recent Storage Events"), "storage events heading missing");
-    assert!(body.contains("disk temperature normal"), "storage event row missing");
-    assert!(body.contains("class=\"storage-sparkline\""), "storage sparkline missing");
-    assert!(body.contains("id=\"storage-data\""), "storage data JSON missing");
+    assert!(
+        body.contains("class=\"storage-grid\""),
+        "storage grid missing"
+    );
+    assert!(
+        body.contains("storage-name") && body.contains("dev") && body.contains("sda1"),
+        "disk name missing"
+    );
+    assert!(
+        body.contains("Recent Storage Events"),
+        "storage events heading missing"
+    );
+    assert!(
+        body.contains("disk temperature normal"),
+        "storage event row missing"
+    );
+    assert!(
+        body.contains("class=\"storage-sparkline\""),
+        "storage sparkline missing"
+    );
+    assert!(
+        body.contains("id=\"storage-data\""),
+        "storage data JSON missing"
+    );
 }
 
 #[tokio::test]
 async fn network_page_renders_traffic_from_logs() {
-    let mut state = AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
+    let mut state =
+        AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
     let memory = InMemoryStore::new(10);
     memory.push_metric(sample_metric()).await;
-    memory.push_log(LogEvent {
-        ts: chrono::Utc::now(),
-        source: "sshd".into(),
-        unit: None,
-        severity: Severity::Info,
-        message: "Accepted publickey for user".into(),
-        raw: None,
-        security: false,
-    }).await;
+    memory
+        .push_log(LogEvent {
+            ts: chrono::Utc::now(),
+            source: "sshd".into(),
+            unit: None,
+            severity: Severity::Info,
+            message: "Accepted publickey for user".into(),
+            raw: None,
+            security: false,
+        })
+        .await;
     state.store = Arc::new(memory);
     state.chat_store = Arc::new(InMemoryChatStore::new(100));
     let app = router(Arc::new(state));
     let response = app
-        .oneshot(axum::http::Request::get("/network").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/network")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(body.contains("Recent Network Traffic"), "traffic heading missing");
-    assert!(body.contains("Accepted publickey for user"), "traffic row missing");
-    assert!(body.contains("class=\"network-sparkline\""), "sparkline missing");
+    assert!(
+        body.contains("Recent Network Traffic"),
+        "traffic heading missing"
+    );
+    assert!(
+        body.contains("Accepted publickey for user"),
+        "traffic row missing"
+    );
+    assert!(
+        body.contains("class=\"network-sparkline\""),
+        "sparkline missing"
+    );
 }
 
 #[tokio::test]
@@ -841,25 +976,34 @@ async fn events_stream_replies_with_sse_headers() {
     let state = test_state();
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/events").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/events")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
     assert_eq!(response.status(), 200);
     let headers = response.headers();
     assert_eq!(
-        headers
-            .get("content-type")
-            .and_then(|v| v.to_str().ok()),
+        headers.get("content-type").and_then(|v| v.to_str().ok()),
         Some("text/event-stream")
     );
 }
 
 #[tokio::test]
 async fn default_state_uses_fallback_when_no_api_key() {
-    let state = AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
-    assert!(state.llm.is_none(), "default config with no key should not create an LLM client");
-    assert!(state.fallback.is_some(), "default config with no key should enable the fallback responder");
+    let state =
+        AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
+    assert!(
+        state.llm.is_none(),
+        "default config with no key should not create an LLM client"
+    );
+    assert!(
+        state.fallback.is_some(),
+        "default config with no key should enable the fallback responder"
+    );
 }
 
 #[tokio::test]
@@ -869,8 +1013,14 @@ async fn state_uses_fallback_for_empty_api_key() {
         ..Default::default()
     };
     let state = AppState::new(config, Bus::new(), None, None).expect("state should build");
-    assert!(state.llm.is_none(), "empty API key should not create an LLM client");
-    assert!(state.fallback.is_some(), "empty API key should enable the fallback responder");
+    assert!(
+        state.llm.is_none(),
+        "empty API key should not create an LLM client"
+    );
+    assert!(
+        state.fallback.is_some(),
+        "empty API key should enable the fallback responder"
+    );
 }
 
 #[tokio::test]
@@ -880,8 +1030,14 @@ async fn state_uses_fallback_for_whitespace_api_key() {
         ..Default::default()
     };
     let state = AppState::new(config, Bus::new(), None, None).expect("state should build");
-    assert!(state.llm.is_none(), "whitespace-only API key should not create an LLM client");
-    assert!(state.fallback.is_some(), "whitespace-only API key should enable the fallback responder");
+    assert!(
+        state.llm.is_none(),
+        "whitespace-only API key should not create an LLM client"
+    );
+    assert!(
+        state.fallback.is_some(),
+        "whitespace-only API key should enable the fallback responder"
+    );
 }
 
 #[tokio::test]
@@ -891,16 +1047,26 @@ async fn state_with_api_key_uses_llm_client() {
         ..Default::default()
     };
     let state = AppState::new(config, Bus::new(), None, None).expect("state should build");
-    assert!(state.llm.is_some(), "config with an API key should create an LLM client");
-    assert!(state.fallback.is_none(), "config with an API key should not enable the fallback responder");
+    assert!(
+        state.llm.is_some(),
+        "config with an API key should create an LLM client"
+    );
+    assert!(
+        state.fallback.is_none(),
+        "config with an API key should not enable the fallback responder"
+    );
 }
 
 #[tokio::test]
 async fn chat_ask_html_with_fallback_responds_without_llm() {
     let _lock = CHAT_TEST_LOCK.lock().await;
-    let state = AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
+    let state =
+        AppState::new(Config::default(), Bus::new(), None, None).expect("state should build");
     state.clear_all_rate_limiters().await;
-    assert!(state.fallback.is_some(), "default state should have fallback enabled");
+    assert!(
+        state.fallback.is_some(),
+        "default state should have fallback enabled"
+    );
     let app = router(Arc::new(state));
 
     let payload = json!({
@@ -942,7 +1108,10 @@ async fn metrics_partial_renders_summary_html() {
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(body.contains("id=\"metrics-summary\""), "summary container missing");
+    assert!(
+        body.contains("id=\"metrics-summary\""),
+        "summary container missing"
+    );
     assert!(body.contains("CPU"), "cpu card missing");
     assert!(body.contains("Memory"), "memory card missing");
 }
@@ -986,29 +1155,34 @@ async fn chat_ask_html_with_random_session_and_db_ensures_session() {
 
     assert_eq!(response.status(), 200);
     let body = body_string(response).await;
-    assert!(
-        body.contains("CPU"),
-        "fallback cpu answer missing: {body}"
-    );
+    assert!(body.contains("CPU"), "fallback cpu answer missing: {body}");
 
     let db = state.db.as_ref().expect("test db should be present");
     let stored = observa_db::chat::messages_for_session(db, session_id)
         .await
         .expect("messages should load without FK error");
     assert!(
-        stored.iter().any(|m| m.role == observa_shared::Role::User && m.content == "how is cpu?"),
+        stored
+            .iter()
+            .any(|m| m.role == observa_shared::Role::User && m.content == "how is cpu?"),
         "user message should be persisted"
     );
     assert!(
-        stored.iter().any(|m| m.role == observa_shared::Role::Assistant),
+        stored
+            .iter()
+            .any(|m| m.role == observa_shared::Role::Assistant),
         "assistant reply should be persisted"
     );
     assert!(
-        !stored.iter().any(|m| m.role == observa_shared::Role::System),
+        !stored
+            .iter()
+            .any(|m| m.role == observa_shared::Role::System),
         "system prompt should not be persisted"
     );
     assert!(
-        !stored.iter().any(|m| m.content.starts_with("Latest metrics:")),
+        !stored
+            .iter()
+            .any(|m| m.content.starts_with("Latest metrics:")),
         "injected metric context should not be persisted"
     );
 }
@@ -1018,7 +1192,11 @@ async fn status_endpoint_renders_background_state() {
     let state = test_state();
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/api/status").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/api/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -1026,7 +1204,10 @@ async fn status_endpoint_renders_background_state() {
     let body = body_string(response).await;
     let parsed: serde_json::Value = serde_json::from_str(&body).expect("body should be json");
     assert!(parsed.get("health").is_some(), "health missing");
-    assert!(parsed.get("heartbeat_seq").is_some(), "heartbeat_seq missing");
+    assert!(
+        parsed.get("heartbeat_seq").is_some(),
+        "heartbeat_seq missing"
+    );
     assert!(parsed.get("insight").is_some(), "insight missing");
 }
 
@@ -1035,7 +1216,11 @@ async fn insights_endpoint_renders_background_insight() {
     let state = test_state();
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/api/insights").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/api/insights")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -1050,7 +1235,11 @@ async fn health_endpoint_returns_json() {
     let state = test_state();
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/api/health").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/api/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -1058,7 +1247,10 @@ async fn health_endpoint_returns_json() {
     let body = body_string(response).await;
     let parsed: serde_json::Value = serde_json::from_str(&body).expect("body should be json");
     assert_eq!(parsed.get("ok").and_then(|v| v.as_bool()), Some(true));
-    assert_eq!(parsed.get("status").and_then(|v| v.as_str()), Some("healthy"));
+    assert_eq!(
+        parsed.get("status").and_then(|v| v.as_str()),
+        Some("healthy")
+    );
 }
 
 #[tokio::test]
@@ -1096,7 +1288,11 @@ async fn health_endpoint_reflects_degraded_state() {
     state.background.set_health(HealthStatus::Degraded).await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/api/health").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/api/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -1104,7 +1300,10 @@ async fn health_endpoint_reflects_degraded_state() {
     let body = body_string(response).await;
     let parsed: serde_json::Value = serde_json::from_str(&body).expect("body should be json");
     assert_eq!(parsed.get("ok").and_then(|v| v.as_bool()), Some(false));
-    assert_eq!(parsed.get("status").and_then(|v| v.as_str()), Some("degraded"));
+    assert_eq!(
+        parsed.get("status").and_then(|v| v.as_str()),
+        Some("degraded")
+    );
 }
 
 #[tokio::test]
@@ -1113,7 +1312,11 @@ async fn health_endpoint_reflects_unhealthy_state() {
     state.background.set_health(HealthStatus::Unhealthy).await;
     let app = router(state);
     let response = app
-        .oneshot(axum::http::Request::get("/api/health").body(Body::empty()).unwrap())
+        .oneshot(
+            axum::http::Request::get("/api/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -1121,7 +1324,10 @@ async fn health_endpoint_reflects_unhealthy_state() {
     let body = body_string(response).await;
     let parsed: serde_json::Value = serde_json::from_str(&body).expect("body should be json");
     assert_eq!(parsed.get("ok").and_then(|v| v.as_bool()), Some(false));
-    assert_eq!(parsed.get("status").and_then(|v| v.as_str()), Some("unhealthy"));
+    assert_eq!(
+        parsed.get("status").and_then(|v| v.as_str()),
+        Some("unhealthy")
+    );
 }
 
 #[tokio::test]
@@ -1155,7 +1361,9 @@ async fn explain_log_without_llm_uses_fallback_responder() {
         .and_then(|v| v.as_str())
         .expect("explanation should be present");
     assert!(
-        explanation.contains("Observa") || explanation.contains("password") || explanation.contains("log"),
+        explanation.contains("Observa")
+            || explanation.contains("password")
+            || explanation.contains("log"),
         "fallback explanation missing expected content: {explanation}"
     );
 }
@@ -1222,7 +1430,10 @@ async fn explain_log_with_mock_llm_returns_reply() {
         .get("explanation")
         .and_then(|v| v.as_str())
         .expect("explanation should be present");
-    assert!(explanation.contains("Echo:"), "mock LLM should echo system prompt: {explanation}");
+    assert!(
+        explanation.contains("Echo:"),
+        "mock LLM should echo system prompt: {explanation}"
+    );
 }
 
 #[tokio::test]
@@ -1265,9 +1476,21 @@ async fn chat_ask_rate_limit_returns_429_after_threshold() {
             .await
             .unwrap();
         if i < 20 {
-            assert_eq!(response.status(), 422, "request {} should be 422 (no LLM), got {}", i, response.status());
+            assert_eq!(
+                response.status(),
+                422,
+                "request {} should be 422 (no LLM), got {}",
+                i,
+                response.status()
+            );
         } else {
-            assert_eq!(response.status(), 429, "request {} should be 429 (rate limited), got {}", i, response.status());
+            assert_eq!(
+                response.status(),
+                429,
+                "request {} should be 429 (rate limited), got {}",
+                i,
+                response.status()
+            );
         }
     }
 }
@@ -1291,9 +1514,21 @@ async fn acknowledge_alert_rate_limit_returns_429_after_threshold() {
             .await
             .unwrap();
         if i < 30 {
-            assert_eq!(response.status(), 200, "request {} should be 200, got {}", i, response.status());
+            assert_eq!(
+                response.status(),
+                200,
+                "request {} should be 200, got {}",
+                i,
+                response.status()
+            );
         } else {
-            assert_eq!(response.status(), 429, "request {} should be 429 (rate limited), got {}", i, response.status());
+            assert_eq!(
+                response.status(),
+                429,
+                "request {} should be 429 (rate limited), got {}",
+                i,
+                response.status()
+            );
         }
     }
 }
@@ -1338,7 +1573,8 @@ async fn misleading_llm_summary_keeps_data_driven_healthy_classification() {
     };
 
     let health = observa_server::background::health_from_data(&logs, cpu, memory_pct, false);
-    let severity = observa_server::background::alert_severity_from_data(&logs, cpu, memory_pct, false);
+    let severity =
+        observa_server::background::alert_severity_from_data(&logs, cpu, memory_pct, false);
 
     assert_eq!(
         health,

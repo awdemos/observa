@@ -13,15 +13,22 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio_stream::{wrappers::UnboundedReceiverStream, StreamExt};
 use uuid::Uuid;
 
-use observa_shared::{format_bytes, ChatMessage, Event, LogEvent, MetricSnapshot, ObservaError, Result, Role};
+use observa_shared::{
+    format_bytes, ChatMessage, Event, LogEvent, MetricSnapshot, ObservaError, Result, Role,
+};
 
 use crate::auth::{chat_owner_token_from_headers, owner_token_cookie};
 use crate::llm::{complete_stream_with_fallback, complete_with_fallback, strip_reasoning_chain};
-use crate::llm_sanitize::{clamp_prompt, format_log_sanitized, sanitize_for_prompt, validate_message_length};
+use crate::llm_sanitize::{
+    clamp_prompt, format_log_sanitized, sanitize_for_prompt, validate_message_length,
+};
 use crate::rate_limit::{rate_limit_check, RateLimitConfig};
 use crate::state::AppState;
 
-const CHAT_RATE_LIMIT: RateLimitConfig = RateLimitConfig { max: 20, window: Duration::from_secs(60) };
+const CHAT_RATE_LIMIT: RateLimitConfig = RateLimitConfig {
+    max: 20,
+    window: Duration::from_secs(60),
+};
 
 fn chat_llm_timeout() -> Duration {
     std::env::var("OBSERVA_CHAT_TIMEOUT_SECS")
@@ -55,7 +62,9 @@ impl AskRequest {
     /// Return the owner token, preferring the explicit body field but
     /// falling back to the `X-Owner-Token` header when present.
     fn owner_token(&self, header_token: Option<String>) -> String {
-        header_token.filter(|t| !t.is_empty()).unwrap_or_else(|| self.owner_token.clone())
+        header_token
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| self.owner_token.clone())
     }
 }
 
@@ -95,11 +104,16 @@ pub async fn delete_session(
     headers: axum::http::HeaderMap,
     Path(session_id): Path<Uuid>,
 ) -> axum::response::Response {
-    if let Err(resp) = rate_limit_check(&state, "chat_delete_session", addr, CHAT_RATE_LIMIT).await {
+    if let Err(resp) = rate_limit_check(&state, "chat_delete_session", addr, CHAT_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     let owner_token = chat_owner_token_from_headers(&headers).unwrap_or_default();
-    match state.chat_store.delete_session(session_id, &owner_token).await {
+    match state
+        .chat_store
+        .delete_session(session_id, &owner_token)
+        .await
+    {
         Ok(true) => (StatusCode::NO_CONTENT).into_response(),
         Ok(false) => (StatusCode::NOT_FOUND).into_response(),
         Err(err) => error_response(err),
@@ -116,17 +130,18 @@ pub async fn create_session(
     }
     let _owner_token = chat_owner_token_from_headers(&headers).unwrap_or_default();
     match state.chat_store.create_session().await {
-        Ok((session_id, owner_token)) => {
-            (
-                [(
-                    axum::http::header::SET_COOKIE,
-                    axum::http::HeaderValue::from_str(&owner_token_cookie(&owner_token))
-                        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("")),
-                )],
-                Json(SessionResponse { session_id, owner_token }),
-            )
-                .into_response()
-        }
+        Ok((session_id, owner_token)) => (
+            [(
+                axum::http::header::SET_COOKIE,
+                axum::http::HeaderValue::from_str(&owner_token_cookie(&owner_token))
+                    .unwrap_or_else(|_| axum::http::HeaderValue::from_static("")),
+            )],
+            Json(SessionResponse {
+                session_id,
+                owner_token,
+            }),
+        )
+            .into_response(),
         Err(err) => error_response(err),
     }
 }
@@ -144,7 +159,15 @@ pub async fn ask(
         return error_response(err);
     }
     let owner_token = req.owner_token(chat_owner_token_from_headers(&headers));
-    match ask_core(&state, req.session_id, &owner_token, &req.message, req.system_prompt.as_deref()).await {
+    match ask_core(
+        &state,
+        req.session_id,
+        &owner_token,
+        &req.message,
+        req.system_prompt.as_deref(),
+    )
+    .await
+    {
         Ok(reply) => {
             if let Err(e) = state.bus.publish(Event::Chat(reply.clone())) {
                 tracing::warn!(error = %e, "failed to publish chat event");
@@ -171,7 +194,15 @@ pub async fn ask_html(
         return render_chat_reply(&state, &format!("Error: {err}")).await;
     }
     let owner_token = req.owner_token(chat_owner_token_from_headers(&headers));
-    match ask_core(&state, req.session_id, &owner_token, &req.message, req.system_prompt.as_deref()).await {
+    match ask_core(
+        &state,
+        req.session_id,
+        &owner_token,
+        &req.message,
+        req.system_prompt.as_deref(),
+    )
+    .await
+    {
         Ok(reply) => render_chat_reply(&state, &reply.content).await,
         Err(err) => render_chat_reply(&state, &format!("Error: {err}")).await,
     }
@@ -224,7 +255,15 @@ pub async fn stream(
     let owner_token = chat_owner_token_from_headers(&headers)
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| query.owner_token.clone());
-    match do_stream(state, query.session_id, &owner_token, query.message, query.system_prompt).await {
+    match do_stream(
+        state,
+        query.session_id,
+        &owner_token,
+        query.message,
+        query.system_prompt,
+    )
+    .await
+    {
         Ok(sse) => sse.into_response(),
         Err(err) => error_response(err),
     }
@@ -240,8 +279,9 @@ async fn do_stream(
     Sse<
         std::pin::Pin<
             Box<
-                dyn tokio_stream::Stream<Item = std::result::Result<SseEvent, std::convert::Infallible>>
-                    + Send,
+                dyn tokio_stream::Stream<
+                        Item = std::result::Result<SseEvent, std::convert::Infallible>,
+                    > + Send,
             >,
         >,
     >,
@@ -267,7 +307,8 @@ async fn do_stream(
         )
         .await?;
 
-    if let Some(stream) = complete_stream_with_fallback(&state, &prompt, chat_llm_timeout()).await? {
+    if let Some(stream) = complete_stream_with_fallback(&state, &prompt, chat_llm_timeout()).await?
+    {
         let bus = state.bus.clone();
         let chat_store = state.chat_store.clone();
         let (tx, rx) = unbounded_channel();
@@ -292,7 +333,9 @@ async fn do_stream(
         return Ok(Sse::new(Box::pin(stream) as _));
     }
 
-    Err(ObservaError::Config("llm client is not configured".to_string()))
+    Err(ObservaError::Config(
+        "llm client is not configured".to_string(),
+    ))
 }
 
 async fn stream_llm_reply<S>(
@@ -316,13 +359,19 @@ async fn stream_llm_reply<S>(
             }
             Err(e) => {
                 tracing::error!(error = %e, "llm stream token error");
-                if tx.send(Ok(SseEvent::default().data(format!("[error: {e}]")))).is_err() {
+                if tx
+                    .send(Ok(SseEvent::default().data(format!("[error: {e}]"))))
+                    .is_err()
+                {
                     break;
                 }
             }
         }
     }
-    if tx.send(Ok(SseEvent::default().event("done").data(""))).is_err() {
+    if tx
+        .send(Ok(SseEvent::default().event("done").data("")))
+        .is_err()
+    {
         tracing::debug!("sse receiver dropped before done event");
     }
     let full_reply = ChatMessage {
@@ -336,13 +385,16 @@ async fn stream_llm_reply<S>(
     }
 }
 
-async fn ensure_session_owner(
-    state: &AppState,
-    session_id: Uuid,
-    owner_token: &str,
-) -> Result<()> {
-    state.chat_store.ensure_session(session_id, owner_token).await?;
-    match state.chat_store.verify_session_owner(session_id, owner_token).await? {
+async fn ensure_session_owner(state: &AppState, session_id: Uuid, owner_token: &str) -> Result<()> {
+    state
+        .chat_store
+        .ensure_session(session_id, owner_token)
+        .await?;
+    match state
+        .chat_store
+        .verify_session_owner(session_id, owner_token)
+        .await?
+    {
         true => Ok(()),
         false => Err(ObservaError::Store(
             "chat session owner token mismatch".to_string(),
@@ -394,13 +446,19 @@ fn prepend_system_prompt(
     messages
 }
 
-
 fn format_metric(m: &MetricSnapshot) -> ChatMessage {
     let top: Vec<String> = m
         .processes
         .iter()
         .take(5)
-        .map(|p| format!("{} ({:.1}% CPU, {})", p.name, p.cpu_percent, format_bytes(p.memory_bytes)))
+        .map(|p| {
+            format!(
+                "{} ({:.1}% CPU, {})",
+                p.name,
+                p.cpu_percent,
+                format_bytes(p.memory_bytes)
+            )
+        })
         .collect();
     let ai: Vec<String> = m
         .ai_servers

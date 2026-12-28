@@ -80,13 +80,15 @@ pub async fn auth_middleware(
 
 fn is_exempt(request: &Request) -> bool {
     let path = request.uri().path();
-    path == "/api/health"
-        || path == "/login"
-        || path.starts_with("/assets/")
+    path == "/api/health" || path == "/login" || path.starts_with("/assets/")
 }
 
 fn bearer_token(request: &Request) -> Option<String> {
-    let header = request.headers().get(header::AUTHORIZATION)?.to_str().ok()?;
+    let header = request
+        .headers()
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
     let token = header.strip_prefix("Bearer ")?;
     Some(token.trim().to_string())
 }
@@ -149,9 +151,7 @@ fn cookie_token_from_headers(headers: &HeaderMap, name: &str) -> Option<String> 
 pub fn owner_token_cookie(token: &str) -> String {
     // Note: Secure is intentionally omitted so the cookie works over HTTP on
     // localhost. Run Observa behind a TLS-terminating reverse proxy in production.
-    format!(
-        "{OWNER_TOKEN_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/"
-    )
+    format!("{OWNER_TOKEN_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/")
 }
 
 /// Build a `Set-Cookie` value for the dashboard auth token.
@@ -159,9 +159,7 @@ pub fn dashboard_token_cookie(token: &str) -> String {
     // Note: Secure is intentionally omitted so the login cookie works over HTTP
     // on localhost. Run Observa behind a TLS-terminating reverse proxy in
     // production.
-    format!(
-        "observa_dashboard_token={token}; HttpOnly; SameSite=Strict; Path=/"
-    )
+    format!("observa_dashboard_token={token}; HttpOnly; SameSite=Strict; Path=/")
 }
 
 #[cfg(test)]
@@ -235,12 +233,10 @@ mod tests {
             dashboard_token: Some(token.to_string()),
             ..Default::default()
         };
-        Arc::new(crate::state::AppState::new(
-            config,
-            observa_bus::Bus::new(),
-            None,
-            None,
-        ).expect("state should build"))
+        Arc::new(
+            crate::state::AppState::new(config, observa_bus::Bus::new(), None, None)
+                .expect("state should build"),
+        )
     }
 
     #[tokio::test]

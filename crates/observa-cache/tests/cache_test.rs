@@ -1,7 +1,7 @@
 use observa_cache::Cache;
 use observa_shared::{
-    AiServerKind, AiServerMetrics, CpuMetrics, DiskMetrics, LogEvent, MemoryMetrics, MetricSnapshot,
-    NetworkMetrics, ProcessMetrics, Severity, SwapMetrics,
+    AiServerKind, AiServerMetrics, CpuMetrics, DiskMetrics, LogEvent, MemoryMetrics,
+    MetricSnapshot, NetworkMetrics, ProcessMetrics, Severity, SwapMetrics,
 };
 
 fn sample_metric() -> MetricSnapshot {

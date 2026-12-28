@@ -169,7 +169,10 @@ async fn poller_detects_exo_cluster_and_extracts_nodes() {
     assert_eq!(servers[0].status, AiServerStatus::Online);
     assert_eq!(servers[0].models, vec!["llama-3.2-1b"]);
     assert_eq!(servers[0].kind, observa_shared::AiServerKind::Exo);
-    let nodes = servers[0].cluster_nodes.as_ref().expect("cluster nodes expected");
+    let nodes = servers[0]
+        .cluster_nodes
+        .as_ref()
+        .expect("cluster nodes expected");
     assert_eq!(nodes.len(), 2);
     assert!(nodes.contains(&"node-a".to_string()));
     assert!(nodes.contains(&"node-b".to_string()));

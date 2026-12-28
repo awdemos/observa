@@ -76,8 +76,15 @@ struct OllamaModel {
 /// `endpoints` may be bare `host:port` strings or full URL prefixes.  The
 /// scanner is designed to be safe on shared networks: it only probes a small
 /// set of well-known inference ports and stops at the first responsive path.
-pub async fn discover_ai_servers(endpoints: &[String], subnet_scan_enabled: bool) -> Vec<AiServerMetrics> {
-    info!(endpoint_count = endpoints.len(), subnet_scan = subnet_scan_enabled, "discovering AI inference servers");
+pub async fn discover_ai_servers(
+    endpoints: &[String],
+    subnet_scan_enabled: bool,
+) -> Vec<AiServerMetrics> {
+    info!(
+        endpoint_count = endpoints.len(),
+        subnet_scan = subnet_scan_enabled,
+        "discovering AI inference servers"
+    );
     let client = match build_client() {
         Some(c) => c,
         None => return Vec::new(),
@@ -113,7 +120,10 @@ pub async fn discover_ai_servers(endpoints: &[String], subnet_scan_enabled: bool
     if results.is_empty() {
         info!("no AI inference servers discovered");
     } else {
-        info!(server_count = results.len(), "AI inference server discovery complete");
+        info!(
+            server_count = results.len(),
+            "AI inference server discovery complete"
+        );
     }
 
     results
@@ -227,7 +237,13 @@ async fn probe_endpoint(client: &Client, base_url: &str, label: &str) -> Option<
                         } else {
                             AiServerKind::Generic
                         };
-                        return Some(build_server(label, base_url, kind, Vec::new(), cluster_nodes));
+                        return Some(build_server(
+                            label,
+                            base_url,
+                            kind,
+                            Vec::new(),
+                            cluster_nodes,
+                        ));
                     }
                 };
 
@@ -255,13 +271,23 @@ async fn probe_endpoint(client: &Client, base_url: &str, label: &str) -> Option<
     // Exo-specific fallback: a master node may expose /state even when no model
     // instance is currently loaded, so /v1/models can be empty or missing.
     if let Some(nodes) = probe_exo_state(client, base_url).await {
-        return Some(build_server(label, base_url, AiServerKind::Exo, Vec::new(), Some(nodes)));
+        return Some(build_server(
+            label,
+            base_url,
+            AiServerKind::Exo,
+            Vec::new(),
+            Some(nodes),
+        ));
     }
 
     None
 }
 
-async fn probe_ollama_tags(client: &Client, base_url: &str, label: &str) -> Option<AiServerMetrics> {
+async fn probe_ollama_tags(
+    client: &Client,
+    base_url: &str,
+    label: &str,
+) -> Option<AiServerMetrics> {
     let url = format!("{}{}", base_url, OLLAMA_TAGS_PATH);
     match client.get(&url).send().await {
         Ok(response) if response.status().is_success() => {
@@ -282,7 +308,13 @@ async fn probe_ollama_tags(client: &Client, base_url: &str, label: &str) -> Opti
             if models.is_empty() {
                 return None;
             }
-            Some(build_server(label, base_url, AiServerKind::Ollama, models, None))
+            Some(build_server(
+                label,
+                base_url,
+                AiServerKind::Ollama,
+                models,
+                None,
+            ))
         }
         Ok(response) => {
             debug!(url = %url, status = %response.status(), "Ollama probe returned non-success");
@@ -330,7 +362,14 @@ fn extract_node_ids(state: &serde_json::Value) -> Vec<String> {
     }
 
     // Fallback: per-node state mappings keyed by node id.
-    for key in ["node_identities", "node_memory", "node_disk", "node_system", "node_network", "last_seen"] {
+    for key in [
+        "node_identities",
+        "node_memory",
+        "node_disk",
+        "node_system",
+        "node_network",
+        "last_seen",
+    ] {
         if let Some(map) = state.get(key).or_else(|| state.get(to_camel(key))) {
             collect_node_keys(map, &mut ids);
         }
@@ -342,13 +381,15 @@ fn extract_node_ids(state: &serde_json::Value) -> Vec<String> {
 fn to_camel(s: &str) -> String {
     let mut parts = s.split('_');
     let first = parts.next().unwrap_or("");
-    let rest: String = parts.map(|p| {
-        let mut chars = p.chars();
-        match chars.next() {
-            Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-            None => String::new(),
-        }
-    }).collect();
+    let rest: String = parts
+        .map(|p| {
+            let mut chars = p.chars();
+            match chars.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect();
     format!("{}{}", first, rest)
 }
 
@@ -384,7 +425,9 @@ fn infer_kind(base_url: &str, models: &[String]) -> AiServerKind {
     let lower = base_url.to_lowercase();
     let combined = format!("{} {}", lower, models.join(" ").to_lowercase());
 
-    if contains_any(&lower, &["ollama"]) || models.iter().any(|m| m.contains(":") && !m.contains("/")) {
+    if contains_any(&lower, &["ollama"])
+        || models.iter().any(|m| m.contains(":") && !m.contains("/"))
+    {
         return AiServerKind::Ollama;
     }
     if contains_any(&combined, &["llama-server", "llama.cpp", "llamacpp"])
@@ -407,13 +450,16 @@ fn infer_kind(base_url: &str, models: &[String]) -> AiServerKind {
     if contains_any(&lower, &["lmstudio", "lm-studio"]) {
         return AiServerKind::LmStudio;
     }
-    if contains_any(&lower, &[
-        "text-generation-inference",
-        "text_generation_inference",
-        "text-generation",
-        "tgi",
-        "huggingface",
-    ]) {
+    if contains_any(
+        &lower,
+        &[
+            "text-generation-inference",
+            "text_generation_inference",
+            "text-generation",
+            "tgi",
+            "huggingface",
+        ],
+    ) {
         return AiServerKind::TextGenerationInference;
     }
     if contains_any(&lower, &["exllama", "exllamav2"]) {
@@ -443,10 +489,7 @@ fn build_server(
         .trim_start_matches("http://")
         .trim_start_matches("https://")
         .to_string();
-    let port_hint = name
-        .split(':')
-        .nth(1)
-        .and_then(|p| p.parse::<u16>().ok());
+    let port_hint = name.split(':').nth(1).and_then(|p| p.parse::<u16>().ok());
 
     AiServerMetrics {
         pid: None,

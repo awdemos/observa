@@ -7,13 +7,13 @@ use observa_cache::Cache;
 use observa_db::Db;
 use observa_shared::{Event, LogEvent, LogSource, Result};
 use tokio::fs::File;
-use uuid::Uuid;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tracing::{error, info, warn};
+use uuid::Uuid;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -125,16 +125,14 @@ async fn run_file(path: PathBuf, opts: IngestorOpts) {
         }
 
         match timeout(Duration::from_millis(500), lines.next_line()).await {
-            Ok(Ok(Some(line))) => {
-                match crate::parser::parse_fallback_line(&line) {
-                    Ok(event) => {
-                        if let Err(error) = dispatch(event, &opts).await {
-                            error!(%error, "failed to dispatch file log event");
-                        }
+            Ok(Ok(Some(line))) => match crate::parser::parse_fallback_line(&line) {
+                Ok(event) => {
+                    if let Err(error) = dispatch(event, &opts).await {
+                        error!(%error, "failed to dispatch file log event");
                     }
-                    Err(error) => warn!(%error, "failed to parse fallback log line"),
                 }
-            }
+                Err(error) => warn!(%error, "failed to parse fallback log line"),
+            },
             Ok(Ok(None)) => {
                 if opts.tail {
                     // Wait a bit for new lines; also respects shutdown via the

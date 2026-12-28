@@ -35,7 +35,10 @@ impl ExplanationEntry {
     }
 
     fn is_fresh(&self) -> bool {
-        Utc::now().signed_duration_since(self.created_at).num_minutes() < 10
+        Utc::now()
+            .signed_duration_since(self.created_at)
+            .num_minutes()
+            < 10
     }
 }
 
@@ -134,7 +137,10 @@ impl BackgroundState {
     }
 
     pub async fn is_alert_acknowledged(&self, key: &str) -> bool {
-        self.acknowledged_alert_keys.read().await.contains(&key.to_string())
+        self.acknowledged_alert_keys
+            .read()
+            .await
+            .contains(&key.to_string())
     }
 
     pub async fn acknowledge_alert(&self, key: String) {
@@ -213,7 +219,11 @@ impl AppState {
         // Without an API key we cannot authenticate against a real OpenAI-compatible
         // endpoint, so enable the built-in rule-based fallback responder.  Setting a
         // key (even a dummy one for local llama-server) opts into the real LLM client.
-        let llm_mode = if has_key { LlmMode::Remote } else { LlmMode::Fallback };
+        let llm_mode = if has_key {
+            LlmMode::Remote
+        } else {
+            LlmMode::Fallback
+        };
         let llm = if has_key {
             Some(LlmClient::new(
                 config.llm_api_base.clone(),
@@ -224,7 +234,11 @@ impl AppState {
         } else {
             None
         };
-        let fallback = if has_key { None } else { Some(FallbackResponder::new()) };
+        let fallback = if has_key {
+            None
+        } else {
+            Some(FallbackResponder::new())
+        };
         let templates_dir = Self::templates_dir();
         let mut tera = Tera::new(&templates_dir)
             .map_err(|e| observa_shared::ObservaError::Config(format!("template error: {e}")))?;
@@ -262,7 +276,10 @@ impl AppState {
     }
 }
 
-fn json_escape_filter(value: &tera::Value, _: &std::collections::HashMap<String, tera::Value>) -> tera::Result<tera::Value> {
+fn json_escape_filter(
+    value: &tera::Value,
+    _: &std::collections::HashMap<String, tera::Value>,
+) -> tera::Result<tera::Value> {
     let s = tera::from_value::<String>(value.clone())
         .map_err(|_| tera::Error::msg("json_escape filter requires a string"))?;
     let escaped = s
@@ -274,7 +291,10 @@ fn json_escape_filter(value: &tera::Value, _: &std::collections::HashMap<String,
     Ok(tera::to_value(escaped)?)
 }
 
-fn sum_filter(value: &tera::Value, _: &std::collections::HashMap<String, tera::Value>) -> tera::Result<tera::Value> {
+fn sum_filter(
+    value: &tera::Value,
+    _: &std::collections::HashMap<String, tera::Value>,
+) -> tera::Result<tera::Value> {
     let arr = tera::from_value::<Vec<tera::Value>>(value.clone())
         .map_err(|_| tera::Error::msg("sum filter requires an array"))?;
     let total: f64 = arr.iter().filter_map(|v| v.as_f64()).sum();

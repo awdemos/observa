@@ -17,7 +17,9 @@ impl FallbackResponder {
     /// Produce an assistant reply from a prompt that includes system instructions,
     /// metric context, log context, and the user's question.
     pub async fn complete(&self, messages: &[ChatMessage]) -> Result<ChatMessage> {
-        let question = last_user_question(messages).unwrap_or_default().to_lowercase();
+        let question = last_user_question(messages)
+            .unwrap_or_default()
+            .to_lowercase();
         let metrics = extract_metrics(messages);
         let logs = extract_logs(messages);
         let ai_servers = extract_ai_servers(messages);
@@ -31,7 +33,10 @@ impl FallbackResponder {
             format_memory_answer(&metrics)
         } else if question.contains("disk") || question.contains("storage") {
             format_disk_answer(&metrics)
-        } else if question.contains("network") || question.contains("interface") || question.contains("net") {
+        } else if question.contains("network")
+            || question.contains("interface")
+            || question.contains("net")
+        {
             format_network_answer(&metrics)
         } else if question.contains("ai server")
             || question.contains("ai-server")
@@ -49,9 +54,15 @@ impl FallbackResponder {
             || (question.contains("what") && question.contains("running"))
         {
             format_process_answer(&processes, &metrics)
-        } else if question.contains("log") || question.contains("error") || question.contains("warn") {
+        } else if question.contains("log")
+            || question.contains("error")
+            || question.contains("warn")
+        {
             format_log_answer(&logs)
-        } else if question.contains("security") || question.contains("alert") || question.contains("attack") {
+        } else if question.contains("security")
+            || question.contains("alert")
+            || question.contains("attack")
+        {
             format_security_answer(&logs)
         } else {
             format!("I can answer questions about CPU, memory, disks, networks, processes, logs, security, and detected AI servers. {}", UPGRADE_HINT)
@@ -79,7 +90,11 @@ fn last_user_question(messages: &[ChatMessage]) -> Option<String> {
     messages
         .iter()
         .rev()
-        .find(|m| m.role == Role::User && !m.content.starts_with("Latest metrics:") && !m.content.starts_with("Recent log ["))
+        .find(|m| {
+            m.role == Role::User
+                && !m.content.starts_with("Latest metrics:")
+                && !m.content.starts_with("Recent log [")
+        })
         .map(|m| m.content.clone())
 }
 
@@ -162,7 +177,9 @@ fn extract_processes(messages: &[ChatMessage]) -> Vec<ParsedProcess> {
                             p.cpu_pct = tail[..cpu_end].parse().unwrap_or(0.0);
                         }
                         if let Some(mem_start) = tail.find(", ") {
-                            p.memory_bytes = parse_bytes(tail[mem_start + 2..].trim_end_matches(")")).unwrap_or(0);
+                            p.memory_bytes =
+                                parse_bytes(tail[mem_start + 2..].trim_end_matches(")"))
+                                    .unwrap_or(0);
                         }
                         out.push(p);
                     }
@@ -196,7 +213,9 @@ fn extract_ai_servers(messages: &[ChatMessage]) -> Vec<ParsedAiServer> {
                             "kobold" | "koboldcpp" => AiServerKind::KoboldCpp,
                             "tabby" | "tabbyapi" => AiServerKind::TabbyApi,
                             "lmstudio" => AiServerKind::LmStudio,
-                            "tgi" | "textgenerationinference" => AiServerKind::TextGenerationInference,
+                            "tgi" | "textgenerationinference" => {
+                                AiServerKind::TextGenerationInference
+                            }
                             "generic" => AiServerKind::Generic,
                             _ => AiServerKind::Generic,
                         };
@@ -270,7 +289,11 @@ fn extract_logs(messages: &[ChatMessage]) -> Vec<String> {
 
 fn format_cpu_answer(m: &ParsedMetrics) -> String {
     match m.cpu_pct {
-        Some(pct) => format!("CPU is at {:.1}% across {} processes.", pct, m.process_count.unwrap_or(0)),
+        Some(pct) => format!(
+            "CPU is at {:.1}% across {} processes.",
+            pct,
+            m.process_count.unwrap_or(0)
+        ),
         None => "No CPU metrics available yet.".to_string(),
     }
 }
@@ -278,7 +301,11 @@ fn format_cpu_answer(m: &ParsedMetrics) -> String {
 fn format_memory_answer(m: &ParsedMetrics) -> String {
     match (m.memory_used, m.memory_total) {
         (Some(used), Some(total)) => {
-            let pct = if total == 0 { 0.0 } else { 100.0 * used as f64 / total as f64 };
+            let pct = if total == 0 {
+                0.0
+            } else {
+                100.0 * used as f64 / total as f64
+            };
             format!(
                 "Memory: {} used of {} ({:.0}%).",
                 format_bytes(used),
@@ -292,14 +319,20 @@ fn format_memory_answer(m: &ParsedMetrics) -> String {
 
 fn format_disk_answer(m: &ParsedMetrics) -> String {
     match m.disk_count {
-        Some(n) => format!("{} disk(s) tracked. See the Metrics page for per-disk usage.", n),
+        Some(n) => format!(
+            "{} disk(s) tracked. See the Metrics page for per-disk usage.",
+            n
+        ),
         None => "No disk metrics available yet.".to_string(),
     }
 }
 
 fn format_network_answer(m: &ParsedMetrics) -> String {
     match m.network_count {
-        Some(n) => format!("{} network interface(s) tracked. See the Network page for live throughput.", n),
+        Some(n) => format!(
+            "{} network interface(s) tracked. See the Network page for live throughput.",
+            n
+        ),
         None => "No network metrics available yet.".to_string(),
     }
 }
@@ -307,7 +340,10 @@ fn format_network_answer(m: &ParsedMetrics) -> String {
 fn format_process_answer(processes: &[ParsedProcess], m: &ParsedMetrics) -> String {
     if processes.is_empty() {
         return match m.process_count {
-            Some(n) => format!("Tracking {} top processes by CPU. The Processes page lists them.", n),
+            Some(n) => format!(
+                "Tracking {} top processes by CPU. The Processes page lists them.",
+                n
+            ),
             None => "No process metrics available yet.".to_string(),
         };
     }
@@ -333,7 +369,10 @@ fn format_log_answer(logs: &[String]) -> String {
     if logs.is_empty() {
         return "No recent logs in context.".to_string();
     }
-    let errors = logs.iter().filter(|l| l.contains("Error") || l.contains("Critical")).count();
+    let errors = logs
+        .iter()
+        .filter(|l| l.contains("Error") || l.contains("Critical"))
+        .count();
     let warns = logs.iter().filter(|l| l.contains("Warn")).count();
     if errors > 0 || warns > 0 {
         format!(
@@ -414,6 +453,8 @@ mod tests {
         let responder = FallbackResponder::new();
         let messages = vec![system(), user("what is the meaning of life?")];
         let reply = responder.complete(&messages).await.unwrap();
-        assert!(reply.content.contains("Configure an OpenAI-compatible LLM API"));
+        assert!(reply
+            .content
+            .contains("Configure an OpenAI-compatible LLM API"));
     }
 }

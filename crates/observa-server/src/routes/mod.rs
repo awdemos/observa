@@ -9,10 +9,7 @@ use axum::{
     routing::{delete, get, get_service, post},
     Router,
 };
-use tower_http::{
-    limit::RequestBodyLimitLayer,
-    services::ServeDir,
-};
+use tower_http::{limit::RequestBodyLimitLayer, services::ServeDir};
 use uuid::Uuid;
 
 use observa_bus::sse_stream;
@@ -72,8 +69,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .nest("/api", api_routes(state.clone()))
         .nest_service("/assets", get_service(ServeDir::new(assets_dir())))
         .layer(RequestBodyLimitLayer::new(MAX_BODY_SIZE))
-        .layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
-        .layer(middleware::from_fn_with_state(state.clone(), global_rate_limit_middleware))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            global_rate_limit_middleware,
+        ))
         .layer(middleware::from_fn(security_headers_middleware))
         .with_state(state)
 }
@@ -137,10 +140,7 @@ fn insert_path(ctx: &mut tera::Context, path: &str) {
 }
 
 /// Degrade a store read to an empty/default value while logging the error.
-async fn degrade_on_error<T: Default>(
-    source: &str,
-    result: observa_shared::Result<T>,
-) -> T {
+async fn degrade_on_error<T: Default>(source: &str, result: observa_shared::Result<T>) -> T {
     match result {
         Ok(value) => value,
         Err(err) => {
@@ -237,13 +237,7 @@ async fn build_dashboard_context(state: &AppState) -> tera::Context {
         .unwrap_or_default();
     let disks: Vec<DiskCard> = latest
         .as_ref()
-        .map(|m| {
-            m.disks
-                .iter()
-                .take(4)
-                .map(DiskCard::from_disk)
-                .collect()
-        })
+        .map(|m| m.disks.iter().take(4).map(DiskCard::from_disk).collect())
         .unwrap_or_default();
     let network_combined = latest
         .as_ref()
@@ -302,7 +296,9 @@ async fn chat_page(
     if let Err(resp) = rate_limit_check(&state, "chat_page", addr, HTML_RATE_LIMIT).await {
         return resp.into_response();
     }
-    let owner_token = chat_owner_token(&request).or(query.owner_token.clone()).unwrap_or_default();
+    let owner_token = chat_owner_token(&request)
+        .or(query.owner_token.clone())
+        .unwrap_or_default();
     let mut ctx = build_chat_context(&state, query.session_id, &owner_token).await;
     let token_for_cookie = ctx
         .get("owner_token")
@@ -332,11 +328,16 @@ async fn delete_chat_session(
     Path(session_id): Path<Uuid>,
     request: axum::extract::Request,
 ) -> Response {
-    if let Err(resp) = rate_limit_check(&state, "delete_chat_session", addr, HTML_RATE_LIMIT).await {
+    if let Err(resp) = rate_limit_check(&state, "delete_chat_session", addr, HTML_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     let owner_token = chat_owner_token(&request).unwrap_or_default();
-    match state.chat_store.delete_session(session_id, &owner_token).await {
+    match state
+        .chat_store
+        .delete_session(session_id, &owner_token)
+        .await
+    {
         Ok(true) => {
             let mut ctx = build_chat_context(&state, None, &owner_token).await;
             insert_path(&mut ctx, "/chat");
@@ -406,10 +407,7 @@ async fn login_submit(
         .into_response()
 }
 
-async fn logout(
-    State(state): State<Arc<AppState>>,
-    ClientIp(addr): ClientIp,
-) -> Response {
+async fn logout(State(state): State<Arc<AppState>>, ClientIp(addr): ClientIp) -> Response {
     if let Err(resp) = rate_limit_check(&state, "logout", addr, HTML_RATE_LIMIT).await {
         return resp.into_response();
     }
@@ -453,9 +451,13 @@ async fn build_about_context(state: &AppState) -> tera::Context {
 async fn build_status_context(state: &AppState) -> tera::Context {
     let mut ctx = tera::Context::new();
     ctx.insert("health", &state.background.health().await);
-    ctx.insert("heartbeat_seq", &state.background.next_heartbeat_seq().saturating_sub(1));
+    ctx.insert(
+        "heartbeat_seq",
+        &state.background.next_heartbeat_seq().saturating_sub(1),
+    );
     ctx.insert("insight", &state.background.insight().await);
-    let (stored_metrics, stored_logs) = degrade_on_error("store_counts", state.store.store_counts().await).await;
+    let (stored_metrics, stored_logs) =
+        degrade_on_error("store_counts", state.store.store_counts().await).await;
     ctx.insert("stored_metrics", &stored_metrics);
     ctx.insert("stored_logs", &stored_logs);
     ctx.insert("retention_days", &state.config.retention_days);
@@ -467,20 +469,68 @@ async fn build_status_context(state: &AppState) -> tera::Context {
     ctx.insert("redis_enabled", &state.config.redis_url.is_some());
     ctx.insert("version", env!("CARGO_PKG_VERSION"));
     let last_snapshot = degrade_on_error("latest_metric", state.store.latest_metric().await).await;
-    ctx.insert("last_snapshot_at", &last_snapshot.map(|m| m.ts.to_rfc3339()).unwrap_or_default());
+    ctx.insert(
+        "last_snapshot_at",
+        &last_snapshot.map(|m| m.ts.to_rfc3339()).unwrap_or_default(),
+    );
     ctx
 }
 
-simple_page!(network_page, build_network_context, "network.html", "network_page");
-simple_page!(processes_page, build_processes_context, "processes.html", "processes_page");
-simple_page!(storage_page, build_storage_context, "storage.html", "storage_page");
-simple_page!(ai_servers_page, build_ai_servers_context, "ai_servers.html", "ai_servers_page");
-simple_page!(status_page, build_status_context, "status.html", "status_page");
+simple_page!(
+    network_page,
+    build_network_context,
+    "network.html",
+    "network_page"
+);
+simple_page!(
+    processes_page,
+    build_processes_context,
+    "processes.html",
+    "processes_page"
+);
+simple_page!(
+    storage_page,
+    build_storage_context,
+    "storage.html",
+    "storage_page"
+);
+simple_page!(
+    ai_servers_page,
+    build_ai_servers_context,
+    "ai_servers.html",
+    "ai_servers_page"
+);
+simple_page!(
+    status_page,
+    build_status_context,
+    "status.html",
+    "status_page"
+);
 
-simple_partial!(partial_network, build_network_context, "partials/network_cards.html", "partial_network");
-simple_partial!(partial_processes, build_processes_context, "partials/process_cards.html", "partial_processes");
-simple_partial!(partial_storage, build_storage_context, "partials/storage_cards.html", "partial_storage");
-simple_partial!(partial_ai_servers, build_ai_servers_context, "partials/ai_server_cards.html", "partial_ai_servers");
+simple_partial!(
+    partial_network,
+    build_network_context,
+    "partials/network_cards.html",
+    "partial_network"
+);
+simple_partial!(
+    partial_processes,
+    build_processes_context,
+    "partials/process_cards.html",
+    "partial_processes"
+);
+simple_partial!(
+    partial_storage,
+    build_storage_context,
+    "partials/storage_cards.html",
+    "partial_storage"
+);
+simple_partial!(
+    partial_ai_servers,
+    build_ai_servers_context,
+    "partials/ai_server_cards.html",
+    "partial_ai_servers"
+);
 
 async fn security_page(
     State(state): State<Arc<AppState>>,
@@ -532,8 +582,9 @@ async fn partial_metrics_summary(
     Query(range): Query<MetricRange>,
     ClientIp(addr): ClientIp,
 ) -> Response {
-    if let Err(resp) = rate_limit_check(
-        &state, "partial_metrics_summary", addr, HTML_RATE_LIMIT).await {
+    if let Err(resp) =
+        rate_limit_check(&state, "partial_metrics_summary", addr, HTML_RATE_LIMIT).await
+    {
         return resp.into_response();
     }
     let mut ctx = build_metrics_context(&state, range.minutes()).await;
@@ -565,7 +616,9 @@ async fn partial_chat(
     if let Err(resp) = rate_limit_check(&state, "partial_chat", addr, HTML_RATE_LIMIT).await {
         return resp.into_response();
     }
-    let owner_token = chat_owner_token(&request).or(query.owner_token.clone()).unwrap_or_default();
+    let owner_token = chat_owner_token(&request)
+        .or(query.owner_token.clone())
+        .unwrap_or_default();
     let mut ctx = build_chat_context(&state, query.session_id, &owner_token).await;
     insert_path(&mut ctx, uri.path());
     render(&state, "partials/chat_messages.html", &ctx).into_response()
@@ -573,7 +626,11 @@ async fn partial_chat(
 
 async fn build_metrics_context(state: &AppState, minutes: u64) -> tera::Context {
     let mut ctx = tera::Context::new();
-    let history = degrade_on_error("recent_metrics_within", state.store.recent_metrics_within(minutes).await).await;
+    let history = degrade_on_error(
+        "recent_metrics_within",
+        state.store.recent_metrics_within(minutes).await,
+    )
+    .await;
     let latest = if let Some(first) = history.first().cloned() {
         Some(first)
     } else {
@@ -592,7 +649,8 @@ async fn build_metrics_context(state: &AppState, minutes: u64) -> tera::Context 
 
 async fn build_retention_context(state: &AppState) -> tera::Context {
     let mut ctx = tera::Context::new();
-    let (metric_count, log_count) = degrade_on_error("store_counts", state.store.store_counts().await).await;
+    let (metric_count, log_count) =
+        degrade_on_error("store_counts", state.store.store_counts().await).await;
     ctx.insert("retention_days", &state.config.retention_days);
     ctx.insert("compression_enabled", &state.config.compression_enabled);
     ctx.insert("metric_count", &metric_count);
@@ -611,13 +669,20 @@ async fn build_logs_context(state: &AppState, filter: &LogFilter) -> tera::Conte
     let severities = parse_severity_filter(&filter.severity);
     let (logs, total) = degrade_on_error(
         "search_logs_paginated",
-        state.store.search_logs_paginated(filter.q.as_deref(), &severities, offset, page_size).await,
+        state
+            .store
+            .search_logs_paginated(filter.q.as_deref(), &severities, offset, page_size)
+            .await,
     )
     .await;
     let logs: Vec<LogRow> = logs.iter().map(LogRow::from_event).collect();
     let total_pages = total.max(1).div_ceil(page_size);
     let q = filter.q.as_deref().unwrap_or("");
-    let q_truncated = if q.len() > params::MAX_LOG_QUERY_LEN { &q[..params::MAX_LOG_QUERY_LEN] } else { q };
+    let q_truncated = if q.len() > params::MAX_LOG_QUERY_LEN {
+        &q[..params::MAX_LOG_QUERY_LEN]
+    } else {
+        q
+    };
     ctx.insert("logs", &logs);
     ctx.insert("filter_q", &q_truncated);
     ctx.insert("filter_severities", &filter.severity);
@@ -744,11 +809,12 @@ async fn build_network_context(state: &AppState) -> tera::Context {
         .map(|m| NetworkCombined::from_networks(&m.networks))
         .unwrap_or_else(|| NetworkCombined::from_networks(&[]));
     let ports: Vec<crate::ports::PortRow> = crate::ports::open_ports().await.unwrap_or_default();
-    let traffic: Vec<NetworkTrafficRow> = degrade_on_error("recent_logs", state.store.recent_logs(20).await)
-        .await
-        .into_iter()
-        .map(NetworkTrafficRow::from_log)
-        .collect();
+    let traffic: Vec<NetworkTrafficRow> =
+        degrade_on_error("recent_logs", state.store.recent_logs(20).await)
+            .await
+            .into_iter()
+            .map(NetworkTrafficRow::from_log)
+            .collect();
     ctx.insert("networks", &networks);
     ctx.insert("network_combined", &combined);
     ctx.insert("ports", &ports);
@@ -761,7 +827,12 @@ async fn build_ai_servers_context(state: &AppState) -> tera::Context {
     let mut ctx = tera::Context::new();
     let latest = degrade_on_error("latest_metric", state.store.latest_metric().await).await;
     let mut local: Vec<AiServerCard> = latest
-        .map(|m| m.ai_servers.iter().map(AiServerCard::from_ai_server).collect())
+        .map(|m| {
+            m.ai_servers
+                .iter()
+                .map(AiServerCard::from_ai_server)
+                .collect()
+        })
         .unwrap_or_default();
     let mut remote: Vec<AiServerCard> = state
         .ai_servers
@@ -790,11 +861,12 @@ async fn build_ai_servers_context(state: &AppState) -> tera::Context {
         a.name.to_lowercase().cmp(&b.name.to_lowercase())
     });
 
-    let events: Vec<StorageEventRow> = degrade_on_error("recent_logs", state.store.recent_logs(20).await)
-        .await
-        .into_iter()
-        .map(StorageEventRow::from_log)
-        .collect();
+    let events: Vec<StorageEventRow> =
+        degrade_on_error("recent_logs", state.store.recent_logs(20).await)
+            .await
+            .into_iter()
+            .map(StorageEventRow::from_log)
+            .collect();
     let online_count = servers.iter().filter(|s| s.status == "online").count();
     let offline_count = servers.iter().filter(|s| s.status == "offline").count();
     ctx.insert("servers", &servers);
@@ -812,11 +884,12 @@ async fn build_processes_context(state: &AppState) -> tera::Context {
     let processes: Vec<ProcessCard> = latest
         .map(|m| m.processes.iter().map(ProcessCard::from_process).collect())
         .unwrap_or_default();
-    let events: Vec<ProcessEventRow> = degrade_on_error("recent_logs", state.store.recent_logs(20).await)
-        .await
-        .into_iter()
-        .map(ProcessEventRow::from_log)
-        .collect();
+    let events: Vec<ProcessEventRow> =
+        degrade_on_error("recent_logs", state.store.recent_logs(20).await)
+            .await
+            .into_iter()
+            .map(ProcessEventRow::from_log)
+            .collect();
     ctx.insert("processes", &processes);
     ctx.insert("process_count", &processes.len());
     ctx.insert("process_events", &events);
@@ -832,11 +905,12 @@ async fn build_storage_context(state: &AppState) -> tera::Context {
         .map(|m| m.disks.iter().map(DiskCard::from_disk).collect())
         .unwrap_or_default();
     let swap = latest.as_ref().and_then(SwapCard::from_snapshot);
-    let events: Vec<StorageEventRow> = degrade_on_error("recent_logs", state.store.recent_logs(20).await)
-        .await
-        .into_iter()
-        .map(StorageEventRow::from_log)
-        .collect();
+    let events: Vec<StorageEventRow> =
+        degrade_on_error("recent_logs", state.store.recent_logs(20).await)
+            .await
+            .into_iter()
+            .map(StorageEventRow::from_log)
+            .collect();
     ctx.insert("disks", &disks);
     ctx.insert("disk_count", &disks.len());
     if let Some(s) = &swap {
@@ -900,11 +974,41 @@ mod tests {
 
     #[test]
     fn metric_range_minutes_maps_known_values() {
-        assert_eq!(MetricRange { range: "15m".to_string() }.minutes(), 15);
-        assert_eq!(MetricRange { range: "1h".to_string() }.minutes(), 60);
-        assert_eq!(MetricRange { range: "6h".to_string() }.minutes(), 360);
-        assert_eq!(MetricRange { range: "24h".to_string() }.minutes(), 1440);
-        assert_eq!(MetricRange { range: "7d".to_string() }.minutes(), 10080);
+        assert_eq!(
+            MetricRange {
+                range: "15m".to_string()
+            }
+            .minutes(),
+            15
+        );
+        assert_eq!(
+            MetricRange {
+                range: "1h".to_string()
+            }
+            .minutes(),
+            60
+        );
+        assert_eq!(
+            MetricRange {
+                range: "6h".to_string()
+            }
+            .minutes(),
+            360
+        );
+        assert_eq!(
+            MetricRange {
+                range: "24h".to_string()
+            }
+            .minutes(),
+            1440
+        );
+        assert_eq!(
+            MetricRange {
+                range: "7d".to_string()
+            }
+            .minutes(),
+            10080
+        );
     }
 
     #[test]

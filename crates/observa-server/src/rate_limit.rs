@@ -79,7 +79,10 @@ pub async fn rate_limit_check(
     }
     let (start, count) = *entry;
     if count >= config.max {
-        let remaining = config.window.saturating_sub(now.duration_since(start)).as_secs();
+        let remaining = config
+            .window
+            .saturating_sub(now.duration_since(start))
+            .as_secs();
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
             Json(RateLimitError {

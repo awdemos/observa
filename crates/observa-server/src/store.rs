@@ -31,7 +31,10 @@ pub trait MetricStore: Send + Sync {
         limit: usize,
     ) -> observa_shared::Result<(Vec<LogEvent>, usize)>;
     async fn security_alerts(&self, limit: usize) -> observa_shared::Result<Vec<SecurityAlert>>;
-    async fn recent_metrics_within(&self, minutes: u64) -> observa_shared::Result<Vec<MetricSnapshot>>;
+    async fn recent_metrics_within(
+        &self,
+        minutes: u64,
+    ) -> observa_shared::Result<Vec<MetricSnapshot>>;
 
     async fn store_counts(&self) -> observa_shared::Result<(usize, usize)>;
 }
@@ -69,7 +72,10 @@ pub trait ChatStore: Send + Sync {
         owner_token: &str,
     ) -> Result<Option<Uuid>, observa_shared::ObservaError>;
 
-    async fn messages_for_session(&self, session_id: Uuid) -> Result<Vec<ChatMessage>, observa_shared::ObservaError>;
+    async fn messages_for_session(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Vec<ChatMessage>, observa_shared::ObservaError>;
     async fn store_message(
         &self,
         session_id: Uuid,
@@ -112,8 +118,24 @@ impl DbCacheStore {
         cache_read: C,
     ) -> observa_shared::Result<Vec<T>>
     where
-        D: for<'a> FnOnce(&'a Db) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<T>, observa_shared::ObservaError>> + Send + 'a>> + Send,
-        C: for<'a> FnOnce(&'a observa_cache::Cache) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<T>, observa_shared::ObservaError>> + Send + 'a>> + Send,
+        D: for<'a> FnOnce(
+                &'a Db,
+            ) -> std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<Vec<T>, observa_shared::ObservaError>>
+                        + Send
+                        + 'a,
+                >,
+            > + Send,
+        C: for<'a> FnOnce(
+                &'a observa_cache::Cache,
+            ) -> std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<Vec<T>, observa_shared::ObservaError>>
+                        + Send
+                        + 'a,
+                >,
+            > + Send,
         T: Send,
     {
         let mut last_err: Option<observa_shared::ObservaError> = None;
@@ -312,7 +334,9 @@ impl MetricStore for DbCacheStore {
         limit: usize,
     ) -> observa_shared::Result<(Vec<LogEvent>, usize)> {
         if let Some(db) = &self.db {
-            match observa_db::logs::search_paginated(db, q, severities, offset as i64, limit as i64).await {
+            match observa_db::logs::search_paginated(db, q, severities, offset as i64, limit as i64)
+                .await
+            {
                 Ok((logs, total)) => return Ok((logs, total as usize)),
                 Err(e) => tracing::warn!(error = %e, "failed to search logs in db"),
             }
@@ -343,7 +367,10 @@ impl MetricStore for DbCacheStore {
         .await
     }
 
-    async fn recent_metrics_within(&self, minutes: u64) -> observa_shared::Result<Vec<MetricSnapshot>> {
+    async fn recent_metrics_within(
+        &self,
+        minutes: u64,
+    ) -> observa_shared::Result<Vec<MetricSnapshot>> {
         let cutoff = chrono::Utc::now() - chrono::Duration::minutes(minutes as i64);
 
         let rows = self
@@ -494,7 +521,12 @@ impl ChatStore for InMemoryChatStore {
         let id = Uuid::new_v4();
         let owner_token = random_token();
         let mut sessions = self.sessions.lock().await;
-        sessions.insert(id, InMemorySession { owner_token: owner_token.clone() });
+        sessions.insert(
+            id,
+            InMemorySession {
+                owner_token: owner_token.clone(),
+            },
+        );
         Ok((id, owner_token))
     }
 
@@ -504,7 +536,12 @@ impl ChatStore for InMemoryChatStore {
         owner_token: &str,
     ) -> Result<(), observa_shared::ObservaError> {
         let mut sessions = self.sessions.lock().await;
-        sessions.insert(session_id, InMemorySession { owner_token: owner_token.to_string() });
+        sessions.insert(
+            session_id,
+            InMemorySession {
+                owner_token: owner_token.to_string(),
+            },
+        );
         Ok(())
     }
 
@@ -662,7 +699,10 @@ impl MetricStore for InMemoryStore {
         Ok(alerts.iter().take(limit).cloned().collect())
     }
 
-    async fn recent_metrics_within(&self, minutes: u64) -> observa_shared::Result<Vec<MetricSnapshot>> {
+    async fn recent_metrics_within(
+        &self,
+        minutes: u64,
+    ) -> observa_shared::Result<Vec<MetricSnapshot>> {
         let cutoff = chrono::Utc::now() - chrono::Duration::minutes(minutes as i64);
         let metrics = self.metrics.lock().await;
         Ok(metrics.iter().filter(|s| s.ts >= cutoff).cloned().collect())
@@ -742,7 +782,10 @@ mod tests {
         let store = InMemoryStore::new(10);
         store.push_log(sample_log(Severity::Error, false)).await;
         store.push_log(sample_log(Severity::Info, false)).await;
-        let filtered = store.search_logs(None, &[Severity::Error], 10).await.expect("search logs");
+        let filtered = store
+            .search_logs(None, &[Severity::Error], 10)
+            .await
+            .expect("search logs");
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].severity, Severity::Error);
     }
@@ -752,7 +795,10 @@ mod tests {
         let store = InMemoryStore::new(10);
         store.push_log(sample_log(Severity::Info, false)).await;
         store.push_log(sample_log(Severity::Error, false)).await;
-        let (page, total) = store.search_logs_paginated(None, &[], 0, 1).await.expect("paginate logs");
+        let (page, total) = store
+            .search_logs_paginated(None, &[], 0, 1)
+            .await
+            .expect("paginate logs");
         assert_eq!(page.len(), 1);
         assert_eq!(total, 2);
     }
@@ -774,8 +820,12 @@ mod tests {
     #[tokio::test]
     async fn in_memory_store_filters_security_alerts() {
         let store = InMemoryStore::new(10);
-        store.push_security_alert(sample_security_alert(Severity::Error)).await;
-        store.push_security_alert(sample_security_alert(Severity::Info)).await;
+        store
+            .push_security_alert(sample_security_alert(Severity::Error))
+            .await;
+        store
+            .push_security_alert(sample_security_alert(Severity::Info))
+            .await;
         let alerts = store.security_alerts(10).await.expect("security alerts");
         assert_eq!(alerts.len(), 2);
         assert_eq!(alerts[0].severity, Severity::Info);
@@ -796,7 +846,10 @@ mod tests {
             )
             .await
             .expect("store message");
-        let messages = store.messages_for_session(session).await.expect("load messages");
+        let messages = store
+            .messages_for_session(session)
+            .await
+            .expect("load messages");
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].content, "hello");
     }
@@ -839,14 +892,37 @@ mod tests {
             .expect("store log");
 
         let backed = DbCacheStore::new(Some(db.clone()), None);
-        assert_eq!(backed.recent_metrics(5).await.expect("recent metrics").len(), 1);
+        assert_eq!(
+            backed
+                .recent_metrics(5)
+                .await
+                .expect("recent metrics")
+                .len(),
+            1
+        );
         assert!(!backed.recent_logs(5).await.expect("recent logs").is_empty());
-        assert!(!backed.search_logs(None, &[Severity::Info], 5).await.expect("search logs").is_empty());
+        assert!(!backed
+            .search_logs(None, &[Severity::Info], 5)
+            .await
+            .expect("search logs")
+            .is_empty());
 
         let unbacked = DbCacheStore::new(None, None);
-        assert!(unbacked.recent_metrics(5).await.expect("recent metrics").is_empty());
-        assert!(unbacked.recent_logs(5).await.expect("recent logs").is_empty());
-        assert!(unbacked.latest_metric().await.expect("latest metric").is_none());
+        assert!(unbacked
+            .recent_metrics(5)
+            .await
+            .expect("recent metrics")
+            .is_empty());
+        assert!(unbacked
+            .recent_logs(5)
+            .await
+            .expect("recent logs")
+            .is_empty());
+        assert!(unbacked
+            .latest_metric()
+            .await
+            .expect("latest metric")
+            .is_none());
     }
 
     #[tokio::test]
@@ -865,9 +941,24 @@ mod tests {
             .expect("push log to cache");
 
         let cache_only = DbCacheStore::new(None, Some(cache.clone()));
-        assert_eq!(cache_only.recent_metrics(5).await.expect("recent metrics").len(), 1);
-        assert!(!cache_only.recent_logs(5).await.expect("recent logs").is_empty());
-        assert!(cache_only.latest_metric().await.expect("latest metric").is_some());
+        assert_eq!(
+            cache_only
+                .recent_metrics(5)
+                .await
+                .expect("recent metrics")
+                .len(),
+            1
+        );
+        assert!(!cache_only
+            .recent_logs(5)
+            .await
+            .expect("recent logs")
+            .is_empty());
+        assert!(cache_only
+            .latest_metric()
+            .await
+            .expect("latest metric")
+            .is_some());
 
         let path = "/tmp/observa_store_fallback_test.db";
         let _ = std::fs::remove_file(path);
@@ -875,8 +966,19 @@ mod tests {
             .await
             .expect("temp db should build");
         let db_and_cache = DbCacheStore::new(Some(db), Some(cache));
-        assert_eq!(db_and_cache.recent_metrics(5).await.expect("recent metrics").len(), 1);
-        assert!(!db_and_cache.recent_logs(5).await.expect("recent logs").is_empty());
+        assert_eq!(
+            db_and_cache
+                .recent_metrics(5)
+                .await
+                .expect("recent metrics")
+                .len(),
+            1
+        );
+        assert!(!db_and_cache
+            .recent_logs(5)
+            .await
+            .expect("recent logs")
+            .is_empty());
     }
 
     #[tokio::test]
@@ -902,7 +1004,10 @@ mod tests {
         std::fs::write(path, b"not a sqlite database").expect("corrupt db file");
 
         let store = DbCacheStore::new(Some(db), Some(cache));
-        assert_eq!(store.recent_metrics(5).await.expect("recent metrics").len(), 1);
+        assert_eq!(
+            store.recent_metrics(5).await.expect("recent metrics").len(),
+            1
+        );
         assert!(!store.recent_logs(5).await.expect("recent logs").is_empty());
     }
 
@@ -913,7 +1018,10 @@ mod tests {
         old.ts = chrono::Utc::now() - chrono::Duration::minutes(120);
         store.push_metric(old).await;
         store.push_metric(sample_metric()).await;
-        let metrics = store.recent_metrics_within(60).await.expect("recent metrics within");
+        let metrics = store
+            .recent_metrics_within(60)
+            .await
+            .expect("recent metrics within");
         assert_eq!(metrics.len(), 1);
     }
 }

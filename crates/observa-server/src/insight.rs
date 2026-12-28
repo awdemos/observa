@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use observa_shared::{format_bytes, ChatMessage, HealthStatus, LogEvent, MetricSnapshot, Result, Role, Severity};
+use observa_shared::{
+    format_bytes, ChatMessage, HealthStatus, LogEvent, MetricSnapshot, Result, Role, Severity,
+};
 
 use crate::llm;
 use crate::state::AppState;
@@ -12,7 +14,11 @@ const LLM_INSIGHT_TIMEOUT: Duration = Duration::from_secs(120);
 /// The returned string is stored verbatim; health and alert severity are
 /// derived from real metrics and logs in the background digest loop so that
 /// LLM wording (e.g. "no critical issues") cannot skew classification.
-pub async fn generate(state: &AppState, metrics: &[MetricSnapshot], logs: &[LogEvent]) -> Result<String> {
+pub async fn generate(
+    state: &AppState,
+    metrics: &[MetricSnapshot],
+    logs: &[LogEvent],
+) -> Result<String> {
     let (system_text, user_text) = build_insight_prompt(metrics, logs);
     let prompt = vec![
         ChatMessage {
@@ -34,7 +40,8 @@ pub async fn generate(state: &AppState, metrics: &[MetricSnapshot], logs: &[LogE
 /// meaningful, real-time summary instead of a configuration hint.
 pub fn generate_local(metrics: &[MetricSnapshot], logs: &[LogEvent]) -> String {
     if metrics.is_empty() {
-        return "No metrics collected yet. Insight will appear once the collector runs.".to_string();
+        return "No metrics collected yet. Insight will appear once the collector runs."
+            .to_string();
     }
 
     let latest = metrics.last().expect("metrics non-empty");
@@ -47,8 +54,14 @@ pub fn generate_local(metrics: &[MetricSnapshot], logs: &[LogEvent]) -> String {
     let memory_used = format_bytes(latest.memory.used_bytes);
     let memory_total = format_bytes(latest.memory.total_bytes);
 
-    let critical_logs = logs.iter().filter(|l| l.severity == Severity::Critical).count();
-    let error_logs = logs.iter().filter(|l| l.severity == Severity::Error).count();
+    let critical_logs = logs
+        .iter()
+        .filter(|l| l.severity == Severity::Critical)
+        .count();
+    let error_logs = logs
+        .iter()
+        .filter(|l| l.severity == Severity::Error)
+        .count();
     let warn_logs = logs.iter().filter(|l| l.severity == Severity::Warn).count();
 
     let mut clauses = Vec::new();
@@ -57,11 +70,23 @@ pub fn generate_local(metrics: &[MetricSnapshot], logs: &[LogEvent]) -> String {
         clauses.push(format!("{} AI server(s)", latest.ai_servers.len()));
     }
     if critical_logs > 0 {
-        clauses.push(format!("{} critical issue{}", critical_logs, if critical_logs == 1 { "" } else { "s" }));
+        clauses.push(format!(
+            "{} critical issue{}",
+            critical_logs,
+            if critical_logs == 1 { "" } else { "s" }
+        ));
     } else if error_logs > 0 {
-        clauses.push(format!("{} error{}", error_logs, if error_logs == 1 { "" } else { "s" }));
+        clauses.push(format!(
+            "{} error{}",
+            error_logs,
+            if error_logs == 1 { "" } else { "s" }
+        ));
     } else if warn_logs > 0 {
-        clauses.push(format!("{} warning{}", warn_logs, if warn_logs == 1 { "" } else { "s" }));
+        clauses.push(format!(
+            "{} warning{}",
+            warn_logs,
+            if warn_logs == 1 { "" } else { "s" }
+        ));
     } else {
         clauses.push("logs quiet".to_string());
     }
@@ -123,9 +148,17 @@ Only say 'critical' if there are critical-severity log events or resource usage 
 
     let errors = logs
         .iter()
-        .filter(|l| matches!(l.severity, observa_shared::Severity::Error | observa_shared::Severity::Critical))
+        .filter(|l| {
+            matches!(
+                l.severity,
+                observa_shared::Severity::Error | observa_shared::Severity::Critical
+            )
+        })
         .count();
-    let warns = logs.iter().filter(|l| l.severity == observa_shared::Severity::Warn).count();
+    let warns = logs
+        .iter()
+        .filter(|l| l.severity == observa_shared::Severity::Warn)
+        .count();
     lines.push(format!(
         "Recent logs: {} total, {} errors/critical, {} warnings.",
         logs.len(),
