@@ -1,5 +1,7 @@
 # Observa
 
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/awdemos)
+
 Observa is a real-time system observability dashboard written in Rust. It samples system metrics, ingests logs, keeps history in SQLite, caches recent events in Redis when available, and streams live updates to a web UI. An OpenAI-compatible language model endpoint can be attached for a chat assistant.
 
 > **Experimental, not production-ready.** Observa is an active work in progress. APIs, storage schemas, configuration options, and UI behavior may change without notice. It is meant for personal homelab monitoring, development, and experimentation rather than critical infrastructure.
